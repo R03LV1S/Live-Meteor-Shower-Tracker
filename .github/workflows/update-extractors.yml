@@ -1,0 +1,53 @@
+name: Update stream extractors
+
+on:
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libgl1 libglib2.0-0
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Upgrade extractor lock
+        run: |
+          uv sync --extra cpu --extra streams --extra dev
+          uv lock --upgrade-package streamlink --upgrade-package yt-dlp
+          uv sync --extra cpu --extra streams --extra dev
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Tests
+        run: uv run pytest -v -m "not upstream"
+
+      - name: Create PR
+        uses: peter-evans/create-pull-request@271a8d0340265f705b14b6d32b9829c1cb33d45e # v7.0.8
+        with:
+          commit-message: "chore(deps): update streamlink/yt-dlp"
+          title: "chore(deps): update stream extractors"
+          body: |
+            Automated weekly refresh of `streamlink` and `yt-dlp` lock versions.
+            - Ran `uv lock --upgrade-package streamlink --upgrade-package yt-dlp`
+            - Ran offline lint/tests
+          branch: chore/update-stream-extractors
+          delete-branch: true
