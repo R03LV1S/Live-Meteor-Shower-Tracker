@@ -10,7 +10,7 @@ Runs as a local Python app with a web dashboard and OBS/TikTok LIVE Studio brows
 - Ingests local files, direct RTSP/RTMP/HTTP(S) streams, platform URLs (via optional `streamlink`/`yt-dlp`), and local cameras/OBS Virtual Camera.
 - Runs MetDetPy-based meteor detection with a library-driven adapter (real-time event emission, no vendor edits).
 - Applies static exclusion masks (roofline/UI/clock) using MetDetPy mask convention.
-- Shows live confidence-filtered counting in a local dashboard (`http://127.0.0.1:8080`).
+- Shows live confidence-filtered counting in a local dashboard (`http://127.0.0.1:8765`).
 - Exposes a transparent OBS overlay (`/overlay`) and a plain-text counter file (`data/meteor_count.txt`).
 - Saves stacked PNG detection snapshots (bounded retention) for review.
 
@@ -47,7 +47,7 @@ uv run meteor-track --help
 run.bat         # Windows
 ```
 
-The dashboard binds to `127.0.0.1:8080` by default.
+The dashboard binds to `127.0.0.1:8765` by default.
 
 ## Development
 
@@ -65,3 +65,4 @@ This project is licensed under **MPL-2.0** (see `LICENSE`).
 Built on **MetDetPy** by LilacMeteorObservatory (MPL-2.0), vendored as a read-only submodule at `vendor/MetDetPy` (see `NOTICE`).
 
 Stream resolvers are optional: `streamlink` (BSD-2-Clause) and `yt-dlp` (Unlicense).
+
