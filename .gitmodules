@@ -1,0 +1,3 @@
+[submodule "vendor/MetDetPy"]
+	path = vendor/MetDetPy
+	url = https://github.com/LilacMeteorObservatory/MetDetPy.git

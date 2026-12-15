@@ -1,0 +1,22 @@
+meteor-live-tracker
+Copyright (c) 2026 meteor-live-tracker contributors
+
+This project is licensed under the Mozilla Public License 2.0 (MPL-2.0).
+See LICENSE for the full license text.
+
+Upstream attribution
+--------------------
+This project is built on MetDetPy by LilacMeteorObservatory.
+- Project: https://github.com/LilacMeteorObservatory/MetDetPy
+- License: Mozilla Public License 2.0 (MPL-2.0)
+- Vendored as a git submodule at: vendor/MetDetPy
+- Pinned commit: a757ee45882b11a148a56f990e289fcaee2603e2 (v2.7.0-4-ga757ee4)
+
+The upstream MetDetPy source and its license notices are preserved unmodified
+under vendor/MetDetPy. Any future modification to upstream MPL-2.0 files must
+retain MPL notices per file-level copyleft obligations.
+
+Third-party runtime dependencies are licensed under their respective licenses
+(e.g., ONNX Runtime MIT, OpenCV Apache-2.0/BSD, FastAPI MIT, PyAV BSD/GPL-FFmpeg
+components per build, streamlink BSD-2-Clause, yt-dlp Unlicense). Review
+dependency licenses before redistribution.

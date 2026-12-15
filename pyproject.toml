@@ -1,0 +1,89 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "meteor-live-tracker"
+version = "0.1.0"
+description = "Real-time meteor streak tracker built on MetDetPy with a local web dashboard and OBS overlay."
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+license = { text = "MPL-2.0" }
+authors = [{ name = "meteor-live-tracker contributors" }]
+dependencies = [
+  "numpy>=2.0.0,<2.3.0",
+  "av>=15.0.0",
+  "dacite>=1.9.0",
+  "tqdm>=4.66.0",
+  "fastapi>=0.115.0",
+  "uvicorn[standard]>=0.32.0",
+  "pydantic>=2.9.0",
+  "websockets>=13.0",
+  "opencv-python>=4.10.0,<=4.12.0.88",
+]
+
+[project.optional-dependencies]
+cpu = [
+  "onnxruntime>=1.18.0,<2",
+]
+directml = [
+  "onnxruntime-directml>=1.18.0; sys_platform == 'win32'",
+]
+cuda = [
+  "onnxruntime-gpu>=1.18.0; sys_platform != 'darwin'",
+]
+openvino = [
+  "onnxruntime-openvino>=1.18.0; sys_platform == 'linux'",
+]
+streams = [
+  "streamlink>=7.0.0",
+  "yt-dlp>=2025.1.1",
+]
+dev = [
+  "pytest>=8.3.0",
+  "pytest-asyncio>=0.24.0",
+  "httpx>=0.27.0",
+  "ruff>=0.8.0",
+]
+
+[project.scripts]
+meteor-track = "meteortrack.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/meteortrack"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+  "upstream: tests that require vendor MetDetPy models/weights or real GPU/network",
+]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+extend-exclude = [
+  "vendor",
+  ".venv",
+  "data",
+  "snapshots",
+  "dist",
+  "build",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.uv]
+conflicts = [
+  [
+    { extra = "cpu" },
+    { extra = "directml" },
+    { extra = "cuda" },
+    { extra = "openvino" },
+  ],
+]
