@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>meteor-live-tracker</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background:#0b1020; color:#e8eefc; }
+    header { padding: 16px 20px; background:#121a33; border-bottom:1px solid #263055; }
+    h1 { margin:0; font-size:20px; }
+    main { padding: 20px; display:grid; grid-template-columns: 1.2fr 1fr; gap:16px; }
+    .card { background:#121a33; border:1px solid #263055; border-radius:10px; padding:16px; }
+    .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0; }
+    button { background:#2a5bd7; color:white; border:none; padding:8px 12px; border-radius:6px; cursor:pointer; }
+    button.secondary { background:#33406b; }
+    button.danger { background:#8b2e2e; }
+    input, select { background:#0b1020; color:#e8eefc; border:1px solid #3a4a7a; border-radius:6px; padding:8px; }
+    .big { font-size:40px; font-weight:700; margin:8px 0; }
+    .muted { color:#aab7da; font-size:13px; }
+    table { width:100%; border-collapse: collapse; font-size: 13px; }
+    th, td { border-bottom:1px solid #263055; padding:6px; text-align:left; vertical-align:top; }
+    #overlayPreview { background: linear-gradient(45deg,#1a2447,#111a33); border-radius:8px; padding:16px; min-height:80px; }
+    #overlayText { font-size:48px; font-weight:700; color:#fff; text-shadow: 0 0 8px #4F8CFF, 0 0 18px #4F8CFF; }
+    code { background:#0b1020; padding:2px 6px; border-radius:4px; }
+    img.thumb { max-width: 120px; max-height: 68px; border-radius:4px; border:1px solid #33406b; }
+    .tabs button { padding:6px 10px; }
+    .tabs button.active { outline: 2px solid #7aa2ff; }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>meteor-live-tracker</h1>
+    <div class="muted">Local dashboard (127.0.0.1). Overlay: <code id="overlayUrl"></code> <button class="secondary" id="copyOverlay">Copy Overlay URL</button></div>
+  </header>
+  <main>
+    <section class="card">
+      <h2>Counter / Overlay</h2>
+      <div class="big" id="countText">Meteor#0</div>
+      <div class="row">
+        <button id="minus1">-1</button>
+        <button id="plus1">+1</button>
+        <input id="baseOffset" type="number" value="0" style="width:100px" />
+        <button id="setOffset" class="secondary">Set Starting Number</button>
+        <button id="reset" class="secondary">Reset</button>
+      </div>
+      <div class="row">
+        <label>Mode</label>
+        <select id="mode">
+          <option value="auto_with_undo">Auto (with undo)</option>
+          <option value="confirm_required">Confirm first</option>
+        </select>
+        <label>Format</label>
+        <input id="formatTemplate" value="Meteor#{count}" style="width:180px" />
+        <button id="saveConfig" class="secondary">Save</button>
+      </div>
+      <div class="muted">Counter file: <code>data/meteor_count.txt</code></div>
+      <h3>Overlay preview</h3>
+      <div id="overlayPreview"><span id="overlayText">Meteor#0</span></div>
+    </section>
+
+    <section class="card">
+      <h2>Source / Control</h2>
+      <div class="row tabs">
+        <button class="secondary active" data-tab="file">Video File</button>
+        <button class="secondary" data-tab="network">Stream / URL</button>
+        <button class="secondary" data-tab="platform">Platform URL</button>
+        <button class="secondary" data-tab="device">Local Camera / OBS Virtual Cam</button>
+      </div>
+      <div class="row">
+        <input id="source" placeholder="File path / URL / device name" style="flex:1; min-width:260px" />
+      </div>
+      <div class="row">
+        <label>Provider</label>
+        <select id="provider">
+          <option value="default">default</option>
+          <option value="cpu">cpu</option>
+          <option value="dml:0">dml:0</option>
+          <option value="cuda:0">cuda:0</option>
+          <option value="coreml">coreml</option>
+        </select>
+        <label>Confidence</label>
+        <input id="confidence" type="number" min="0" max="1" step="0.05" value="0.5" style="width:90px" />
+      </div>
+      <div class="row">
+        <button id="startBtn">Start</button>
+        <button id="stopBtn" class="danger">Stop</button>
+        <button id="saveProfile" class="secondary">Save Profile</button>
+      </div>
+      <p class="muted" id="health">Health: loading...</p>
+      <p class="muted" id="statusLine">Status: idle</p>
+    </section>
+
+    <section class="card" style="grid-column: 1 / -1;">
+      <h2>Recent events</h2>
+      <table>
+        <thead><tr><th>Time (UTC)</th><th>Status</th><th>Confidence</th><th>Frame</th><th>Source</th><th>Snapshot</th><th>Actions</th></tr></thead>
+        <tbody id="eventsBody"><tr><td colspan="7" class="muted">No events yet.</td></tr></tbody>
+      </table>
+    </section>
+  </main>
+  <script>
+    const overlayUrl = location.origin + '/overlay';
+    document.getElementById('overlayUrl').textContent = overlayUrl;
+    document.getElementById('copyOverlay').onclick = async () => { try { await navigator.clipboard.writeText(overlayUrl); } catch {} };
+
+    let sourceType = 'file';
+    const profilesKey = 'meteortrack.profiles';
+    function loadProfiles() { try { return JSON.parse(localStorage.getItem(profilesKey) || '{}'); } catch { return {}; } }
+    function saveProfiles(p) { localStorage.setItem(profilesKey, JSON.stringify(p)); }
+    function currentProfile() { return { source_type: sourceType, source: document.getElementById('source').value, provider: document.getElementById('provider').value, confidence_threshold: parseFloat(document.getElementById('confidence').value || '0.5') }; }
+    function applyProfile(p) { if (!p) return; sourceType = p.source_type || sourceType; document.getElementById('source').value = p.source || ''; document.getElementById('provider').value = p.provider || 'default'; document.getElementById('confidence').value = p.confidence_threshold ?? 0.5; syncTabs(); }
+    function syncTabs() { document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === sourceType)); }
+    document.querySelectorAll('[data-tab]').forEach(btn => btn.addEventListener('click', () => { sourceType = btn.dataset.tab; syncTabs(); const p = loadProfiles()[sourceType]; if (p) applyProfile(p); }));
+
+    async function api(path, opts) {
+      const o = opts || {};
+      const r = await fetch(path, Object.assign({headers:{'Content-Type':'application/json'}}, o));
+      const t = await r.text();
+      try { return JSON.parse(t); } catch { return { raw: t }; }
+    }
+
+    async function refresh() {
+      const h = await api('/api/health');
+      document.getElementById('health').textContent = 'Health: ' + (h.status || '') + ' | ingest=' + (h.ingest_state || '') + ' | provider=' + ((h.provider||{}).selected || 'n/a') + ' | ' + (h.last_error || '');
+      const s = await api('/api/stream/status');
+      document.getElementById('statusLine').textContent = 'Status: ' + (s.running ? 'running' : 'stopped') + ' | ' + ((s.health||{}).ingest_state || '');
+      const o = await api('/api/overlay/state');
+      document.getElementById('countText').textContent = o.text || 'Meteor#0';
+      document.getElementById('overlayText').textContent = o.text || 'Meteor#0';
+      const ev = await api('/api/events?limit=50');
+      const body = document.getElementById('eventsBody');
+      body.innerHTML = '';
+      const items = ev.items || [];
+      if (!items.length) {
+        body.innerHTML = '<tr><td colspan="7" class="muted">No events yet.</td></tr>';
+      } else {
+        for (const e of items) {
+          const tr = document.createElement('tr');
+          const vals = [e.occurred_at_utc||'', e.status||'', (e.confidence??'').toString(), e.frame_index??'', e.source||''];
+          for (const v of vals) { const td = document.createElement('td'); td.textContent = String(v); tr.appendChild(td); }
+          const snapTd = document.createElement('td');
+          if (e.snapshot_path) {
+            const name = String(e.snapshot_path).split(/[/\\]/).pop();
+            const img = document.createElement('img'); img.className='thumb'; img.src = '/api/snapshots/' + encodeURIComponent(name); img.alt='snapshot'; snapTd.appendChild(img);
+          } else { snapTd.textContent = '-'; }
+          tr.appendChild(snapTd);
+          const actionTd = document.createElement('td');
+          const cBtn = document.createElement('button'); cBtn.textContent='Confirm'; cBtn.className='secondary'; cBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/confirm', {method:'POST'}); refresh(); };
+          const rBtn = document.createElement('button'); rBtn.textContent='Reject'; rBtn.className='danger'; rBtn.style.marginLeft='6px'; rBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/reject', {method:'POST'}); refresh(); };
+          actionTd.appendChild(cBtn); actionTd.appendChild(rBtn); tr.appendChild(actionTd);
+          body.appendChild(tr);
+        }
+      }
+    }
+
+    document.getElementById('startBtn').onclick = async () => {
+      const payload = { source_type: sourceType, source: document.getElementById('source').value, provider: document.getElementById('provider').value, confidence_threshold: parseFloat(document.getElementById('confidence').value || '0.5'), live_mode: true };
+      await api('/api/stream/start', {method:'POST', body: JSON.stringify(payload)});
+      refresh();
+    };
+    document.getElementById('stopBtn').onclick = async () => { await api('/api/stream/stop', {method:'POST'}); refresh(); };
+    document.getElementById('saveProfile').onclick = () => { const p = loadProfiles(); p[sourceType] = currentProfile(); saveProfiles(p); };
+    document.getElementById('plus1').onclick = async () => { await api('/api/counter/adjust', {method:'POST', body: JSON.stringify({delta:1})}); refresh(); };
+    document.getElementById('minus1').onclick = async () => { await api('/api/counter/adjust', {method:'POST', body: JSON.stringify({delta:-1})}); refresh(); };
+    document.getElementById('setOffset').onclick = async () => { await api('/api/counter/offset', {method:'POST', body: JSON.stringify({base_offset: parseInt(document.getElementById('baseOffset').value||'0',10)})}); refresh(); };
+    document.getElementById('reset').onclick = async () => { await api('/api/counter/reset', {method:'POST', body: JSON.stringify({})}); refresh(); };
+    document.getElementById('saveConfig').onclick = async () => { await api('/api/counter/config', {method:'PATCH', body: JSON.stringify({counting_mode: document.getElementById('mode').value, format_template: document.getElementById('formatTemplate').value})}); refresh(); };
+
+    function connectWs() {
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      const ws = new WebSocket(proto + '://' + location.host + '/ws');
+      ws.onmessage = () => refresh();
+      ws.onclose = () => setTimeout(connectWs, 1000);
+      ws.onerror = () => { try { ws.close(); } catch {} };
+    }
+    const initial = loadProfiles()[sourceType]; if (initial) applyProfile(initial);
+    refresh(); connectWs(); setInterval(refresh, 5000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Meteor Overlay</title>
+  <style>
+    html, body { margin:0; padding:0; background:transparent; overflow:hidden; }
+    body { font-family: Arial, Helvetica, sans-serif; }
+    #wrap { width:100vw; height:100vh; display:flex; align-items:flex-start; justify-content:flex-start; padding:16px; box-sizing:border-box; }
+    #counter {
+      font-size:48px; font-weight:700; color:#ffffff;
+      text-shadow: 0 0 8px #4F8CFF, 0 0 18px #4F8CFF, 0 2px 4px rgba(0,0,0,0.6);
+      transition: transform 120ms ease;
+      white-space: nowrap;
+    }
+    #counter.pulse { transform: scale(1.08); }
+  </style>
+</head>
+<body>
+  <div id="wrap"><div id="counter">Meteor#0</div></div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const prefix = params.get('prefix') ?? 'Meteor#';
+    const suffix = params.get('suffix') ?? '';
+    const color = params.get('color') ?? '#ffffff';
+    const glow = params.get('glow') ?? '#4F8CFF';
+    const size = parseInt(params.get('size') ?? '48', 10);
+    const align = params.get('align') ?? 'left';
+    const animate = (params.get('animate') ?? '1') !== '0';
+    const el = document.getElementById('counter');
+    const wrap = document.getElementById('wrap');
+    el.style.color = color;
+    el.style.fontSize = (Number.isFinite(size) ? size : 48) + 'px';
+    el.style.textShadow = `0 0 8px ${glow}, 0 0 18px ${glow}, 0 2px 4px rgba(0,0,0,0.6)`;
+    wrap.style.justifyContent = align === 'center' ? 'center' : (align === 'right' ? 'flex-end' : 'flex-start');
+
+    let lastCount = null;
+    function render(count) {
+      el.textContent = `${prefix}${count}${suffix}`;
+      if (animate && lastCount !== null && count > lastCount) {
+        el.classList.remove('pulse');
+        void el.offsetWidth;
+        el.classList.add('pulse');
+        setTimeout(() => el.classList.remove('pulse'), 180);
+      }
+      lastCount = count;
+    }
+
+    async function loadInitial() {
+      try {
+        const r = await fetch('/api/overlay/state');
+        const j = await r.json();
+        render(j.count ?? 0);
+      } catch {}
+    }
+
+    function connect() {
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      const ws = new WebSocket(`${proto}://${location.host}/ws/overlay`);
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'counter_state' && msg.payload) {
+            render(msg.payload.display_count ?? 0);
+          }
+        } catch {}
+      };
+      ws.onclose = () => setTimeout(connect, 1000);
+      ws.onerror = () => { try { ws.close(); } catch {} };
+    }
+    loadInitial();
+    connect();
+  </script>
+</body>
+</html>

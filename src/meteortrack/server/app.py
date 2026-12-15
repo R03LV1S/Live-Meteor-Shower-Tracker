@@ -1,0 +1,253 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
+
+from meteortrack.contracts import (
+    HealthStatus,
+    MeteorEvent,
+    ProviderStatus,
+    StreamConfig,
+    WSEnvelope,
+)
+from meteortrack.events.store import EventStore
+from meteortrack.ingest.devices import list_devices
+from meteortrack.ingest.supervisor import StreamSupervisor
+from meteortrack.redaction import redact_url
+from meteortrack.runtime.providers import resolve_provider
+from meteortrack.server.broadcaster import WSBroadcaster
+
+logger = logging.getLogger(__name__)
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+def _safe_snapshot_name(filename: str) -> str:
+    name = Path(filename).name
+    if name != filename or "/" in filename or "\\" in filename:
+        raise HTTPException(status_code=400, detail="invalid filename")
+    if not name.lower().endswith(".png"):
+        raise HTTPException(status_code=400, detail="invalid filename")
+    for ch in name:
+        if not (ch.isalnum() or ch in "._-"):
+            raise HTTPException(status_code=400, detail="invalid filename")
+    return name
+
+
+def create_app(
+    *, data_dir: str | Path = "data", snapshots_dir: str | Path = "snapshots", overlay_only: bool = False,
+    store: EventStore | None = None, supervisor: StreamSupervisor | None = None, broadcaster: WSBroadcaster | None = None,
+) -> FastAPI:
+    data_dir = Path(data_dir)
+    snapshots_dir = Path(snapshots_dir)
+    if store is None:
+        store = EventStore(data_dir=data_dir, snapshots_dir=snapshots_dir)
+    broadcaster = broadcaster or WSBroadcaster()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        app.state.loop = asyncio.get_running_loop()
+        try:
+            yield
+        finally:
+            try:
+                app.state.supervisor.stop()
+            except Exception:
+                pass
+
+    app = FastAPI(title="meteor-live-tracker", version="0.1.0", lifespan=lifespan)
+    app.state.store = store
+    app.state.data_dir = data_dir
+    app.state.snapshots_dir = snapshots_dir
+    app.state.broadcaster = broadcaster
+    try:
+        provider = resolve_provider("default")
+    except Exception:
+        provider = ProviderStatus(requested="default", selected="CPUExecutionProvider", available=["CPUExecutionProvider"], fallback_reason="provider probe failed")
+    app.state.health = HealthStatus(status="ok", ingest_state="STOPPED", provider=provider)
+    app.state.loop = None
+
+    def _broadcast(envelope: WSEnvelope, *, overlay_only_msg: bool = False) -> None:
+        broadcaster.schedule(app.state.loop, envelope, overlay_only=overlay_only_msg)
+
+    def on_event(event: MeteorEvent) -> None:
+        stored, accepted = store.add_event(event)
+        _broadcast(WSEnvelope(type="meteor_event", payload=stored.model_dump(mode="json")))
+        _broadcast(WSEnvelope(type="counter_state", payload=store.counter.model_dump(mode="json")))
+
+    def on_health(health: HealthStatus) -> None:
+        app.state.health = health
+        _broadcast(WSEnvelope(type="health", payload=health.model_dump(mode="json")))
+
+    def on_state(state: str, payload: dict[str, Any]) -> None:
+        h = app.state.health
+        if h.ingest_state != state:
+            app.state.health = HealthStatus.model_validate({**h.model_dump(mode="json"), "ingest_state": state})
+        # health broadcast handled by on_health from supervisor; avoid duplicate
+
+    if supervisor is None:
+        supervisor = StreamSupervisor(
+            on_event=on_event,
+            on_health=on_health,
+            on_state=on_state,
+            data_dir=str(data_dir),
+            snapshots_dir=str(snapshots_dir),
+        )
+    else:
+        supervisor.on_event = on_event
+        supervisor.on_health = on_health
+        supervisor.on_state = on_state
+        supervisor.data_dir = str(data_dir)
+        supervisor.snapshots_dir = str(snapshots_dir)
+    app.state.supervisor = supervisor
+
+    @app.get("/overlay")
+    def overlay() -> FileResponse:
+        return FileResponse(STATIC_DIR / "overlay.html")
+
+    @app.get("/api/overlay/state")
+    def overlay_state() -> dict[str, Any]:
+        return store.get_overlay_state()
+
+    @app.websocket("/ws/overlay")
+    async def ws_overlay(ws: WebSocket) -> None:
+        await ws.accept()
+        broadcaster.overlay_clients.add(ws)
+        try:
+            await ws.send_json(WSEnvelope(type="hello", payload={"message": "overlay"}).model_dump(mode="json"))
+            await ws.send_json(WSEnvelope(type="counter_state", payload=store.counter.model_dump(mode="json")).model_dump(mode="json"))
+            await ws.send_json(WSEnvelope(type="health", payload=app.state.health.model_dump(mode="json")).model_dump(mode="json"))
+            while True:
+                msg = await ws.receive()
+                if msg.get("type") == "websocket.disconnect":
+                    break
+        except WebSocketDisconnect:
+            pass
+        finally:
+            broadcaster.overlay_clients.discard(ws)
+
+    if overlay_only:
+        return app
+
+    @app.get("/")
+    def index() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html")
+
+    @app.get("/api/health")
+    def health() -> dict[str, Any]:
+        return app.state.health.model_dump(mode="json")
+
+    @app.get("/api/events")
+    def events(limit: int = 100) -> dict[str, Any]:
+        items = store.list_events(limit=limit)
+        return {"items": [e.model_dump(mode="json") for e in items]}
+
+    @app.get("/api/sources/devices")
+    def devices() -> dict[str, Any]:
+        devs = list_devices()
+        return {"devices": [d.__dict__ for d in devs]}
+
+    @app.get("/api/snapshots/{filename}")
+    def snapshot(filename: str) -> FileResponse:
+        name = _safe_snapshot_name(filename)
+        path = (snapshots_dir / name).resolve()
+        root = snapshots_dir.resolve()
+        if not path.is_relative_to(root):
+            raise HTTPException(status_code=400, detail="invalid filename")
+        if not path.exists():
+            raise HTTPException(status_code=404, detail="not found")
+        return FileResponse(path)
+
+    @app.post("/api/stream/start")
+    async def stream_start(payload: dict[str, Any]) -> dict[str, Any]:
+        config = StreamConfig.model_validate(payload)
+        await asyncio.to_thread(supervisor.start, config)
+        app.state.health = HealthStatus.model_validate({**app.state.health.model_dump(mode="json"), "source": redact_url(config.source), "ingest_state": "RESOLVING"})
+        _broadcast(WSEnvelope(type="health", payload=app.state.health.model_dump(mode="json")))
+        return {"ok": True, "status": supervisor.status()}
+
+    @app.post("/api/stream/stop")
+    async def stream_stop() -> dict[str, Any]:
+        await asyncio.to_thread(supervisor.stop)
+        app.state.health = HealthStatus.model_validate({**app.state.health.model_dump(mode="json"), "ingest_state": "STOPPED"})
+        _broadcast(WSEnvelope(type="health", payload=app.state.health.model_dump(mode="json")))
+        return {"ok": True, "status": supervisor.status()}
+
+    @app.get("/api/stream/status")
+    def stream_status() -> dict[str, Any]:
+        return supervisor.status()
+
+    @app.post("/api/events/{event_id}/confirm")
+    async def confirm_event(event_id: str) -> dict[str, Any]:
+        c = store.confirm_event(event_id)
+        if c is None:
+            raise HTTPException(status_code=404, detail="event not found")
+        _broadcast(WSEnvelope(type="counter_state", payload=c.model_dump(mode="json")))
+        return c.model_dump(mode="json")
+
+    @app.post("/api/events/{event_id}/reject")
+    async def reject_event(event_id: str) -> dict[str, Any]:
+        c = store.reject_event(event_id)
+        if c is None:
+            raise HTTPException(status_code=404, detail="event not found")
+        _broadcast(WSEnvelope(type="counter_state", payload=c.model_dump(mode="json")))
+        return c.model_dump(mode="json")
+
+    @app.post("/api/counter/offset")
+    async def counter_offset(payload: dict[str, Any]) -> dict[str, Any]:
+        c = store.adjust_counter(base_offset=int(payload.get("base_offset", 0)))
+        _broadcast(WSEnvelope(type="counter_state", payload=c.model_dump(mode="json")))
+        return c.model_dump(mode="json")
+
+    @app.post("/api/counter/adjust")
+    async def counter_adjust(payload: dict[str, Any]) -> dict[str, Any]:
+        c = store.adjust_counter(delta=int(payload.get("delta", 0)))
+        _broadcast(WSEnvelope(type="counter_state", payload=c.model_dump(mode="json")))
+        return c.model_dump(mode="json")
+
+    @app.post("/api/counter/reset")
+    async def counter_reset(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        payload = payload or {}
+        base_offset = payload.get("base_offset")
+        c = store.adjust_counter(reset=True, base_offset=int(base_offset) if base_offset is not None else None)
+        _broadcast(WSEnvelope(type="counter_state", payload=c.model_dump(mode="json")))
+        return c.model_dump(mode="json")
+
+    @app.patch("/api/counter/config")
+    async def counter_config(payload: dict[str, Any]) -> dict[str, Any]:
+        if "counting_mode" in payload:
+            store.set_counting_mode(str(payload["counting_mode"]))
+        if "format_template" in payload:
+            store.set_format_template(str(payload["format_template"]))
+        c = store.counter
+        _broadcast(WSEnvelope(type="counter_state", payload=c.model_dump(mode="json")))
+        return c.model_dump(mode="json")
+
+    @app.websocket("/ws")
+    async def ws_endpoint(ws: WebSocket) -> None:
+        await ws.accept()
+        broadcaster.clients.add(ws)
+        try:
+            await ws.send_json(WSEnvelope(type="hello", payload={"message": "meteor-live-tracker"}).model_dump(mode="json"))
+            await ws.send_json(WSEnvelope(type="counter_state", payload=store.counter.model_dump(mode="json")).model_dump(mode="json"))
+            await ws.send_json(WSEnvelope(type="health", payload=app.state.health.model_dump(mode="json")).model_dump(mode="json"))
+            while True:
+                msg = await ws.receive()
+                if msg.get("type") == "websocket.disconnect":
+                    break
+        except WebSocketDisconnect:
+            pass
+        finally:
+            broadcaster.clients.discard(ws)
+
+    return app
+
+
+def create_overlay_only_app(*, data_dir: str | Path = "data", snapshots_dir: str | Path = "snapshots", store: EventStore | None = None, broadcaster: WSBroadcaster | None = None) -> FastAPI:
+    return create_app(data_dir=data_dir, snapshots_dir=snapshots_dir, overlay_only=True, store=store, broadcaster=broadcaster)

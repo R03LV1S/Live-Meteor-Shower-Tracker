@@ -1,0 +1,555 @@
+from __future__ import annotations
+
+import logging
+import queue
+import sys
+import time
+import uuid
+from collections import deque
+from multiprocessing import get_context
+from pathlib import Path
+from typing import Any
+
+import cv2
+import numpy as np
+
+from meteortrack.contracts import MeteorEvent, ProviderStatus, StreamConfig, utc_now
+from meteortrack.redaction import redact_url
+from meteortrack.runtime.providers import (
+    provider_key_for_metdetpy,
+    resolve_provider,
+)
+
+logger = logging.getLogger(__name__)
+
+LFS_HEADER = b"version https://git-lfs.github.com/spec/v1"
+
+
+def _vendor_root() -> Path:
+    # src/meteortrack/detector/metdet_adapter.py -> repo root is parents[3]
+    return Path(__file__).resolve().parents[3] / "vendor" / "MetDetPy"
+
+
+def _ensure_vendor_on_syspath() -> Path:
+    root = _vendor_root()
+    root_str = str(root)
+    if root_str not in sys.path:
+        sys.path.insert(0, root_str)
+    return root
+
+
+def _is_lfs_pointer(path: Path) -> bool:
+    try:
+        with path.open("rb") as f:
+            head = f.read(len(LFS_HEADER))
+        return head == LFS_HEADER
+    except Exception:
+        return False
+
+
+def _resolve_vendor_path(path_str: str, vendor_root: Path) -> Path:
+    p = Path(path_str)
+    if p.is_absolute():
+        return p
+    # MetDetPy relative2abs treats "./x" as relative to RESOURCE_DIR (vendor root)
+    s = str(path_str).replace("\\", "/")
+    if s.startswith("./"):
+        s = s[2:]
+    return (vendor_root / s).resolve()
+
+
+def _sanitize_weight_paths(cfg: Any, vendor_root: Path) -> list[Path]:
+    """Resolve relative weight paths to absolute paths in-memory and sanity check."""
+    checked: list[Path] = []
+
+    def _check_and_fix(model_cfg: Any) -> None:
+        if model_cfg is None:
+            return
+        wp = getattr(model_cfg, "weight_path", None)
+        if not wp:
+            return
+        resolved = _resolve_vendor_path(str(wp), vendor_root)
+        if not resolved.exists():
+            raise FileNotFoundError(
+                f"Model weight not found: {resolved}. "
+                "Ensure vendor/MetDetPy weights are present (not missing/LFS)."
+            )
+        if _is_lfs_pointer(resolved):
+            raise RuntimeError(
+                f"Model weight is a Git LFS pointer (not downloaded): {resolved}. "
+                "Run `git lfs pull` in vendor/MetDetPy or provide a real weight file."
+            )
+        model_cfg.weight_path = str(resolved)
+        checked.append(resolved)
+
+    try:
+        recheck = cfg.collector.recheck_cfg
+        _check_and_fix(getattr(recheck, "model", None))
+        if getattr(recheck, "gate", None) is not None:
+            _check_and_fix(recheck.gate)
+    except Exception:
+        pass
+    try:
+        det_cfg = cfg.detector.cfg
+        if hasattr(det_cfg, "model"):
+            _check_and_fix(det_cfg.model)
+    except Exception:
+        pass
+    return checked
+
+
+def _apply_provider(cfg: Any, provider_status: ProviderStatus) -> None:
+    key = provider_key_for_metdetpy(provider_status)
+    try:
+        cfg.collector.recheck_cfg.model.providers_key = key
+    except Exception:
+        pass
+    try:
+        det_cfg = cfg.detector.cfg
+        if hasattr(det_cfg, "model") and hasattr(det_cfg.model, "providers_key"):
+            det_cfg.model.providers_key = key
+    except Exception:
+        pass
+
+
+def _build_resolved_for_worker(cfg: StreamConfig) -> dict[str, Any]:
+    # Resolve in worker so reconnect can re-resolve original source.
+    from meteortrack.ingest.resolver import resolve_stream
+
+    resolved = resolve_stream(cfg)
+    return resolved.model_dump(mode="json")
+
+
+def _make_video_wrapper_cls(resolved: dict[str, Any], cfg: StreamConfig):
+    from meteortrack.detector.pyav_wrapper import make_header_safe_wrapper_class
+
+    headers = dict(resolved.get("headers") or {})
+    options = dict(resolved.get("options") or {})
+    fmt = resolved.get("format")
+    # Merge user headers (never log). PyAV expects CRLF-delimited "headers" option.
+    if headers:
+        header_lines = "".join(f"{k}: {v}\r\n" for k, v in headers.items())
+        options.setdefault("headers", header_lines)
+        # Provide user_agent convenience if present.
+        ua = headers.get("User-Agent") or headers.get("user-agent")
+        if ua:
+            options.setdefault("user_agent", ua)
+    # Timeouts for network/device stability.
+    rw_timeout_us = int(cfg.read_timeout_us) if cfg.read_timeout_us else 15_000_000
+    return make_header_safe_wrapper_class(
+        format=fmt,
+        options=options,
+        rw_timeout_us=rw_timeout_us,
+        user_agent=options.get("user_agent"),
+    )
+
+
+def _mdrecord_to_event(record: Any, *, source: str, dedup_cooldown_s: float) -> dict[str, Any]:
+    # record is MetLib.metstruct.SingleMDRecord
+    start_frame = getattr(record, "start_frame", None)
+    end_frame = getattr(record, "end_frame", None)
+    start_time = getattr(record, "start_time", None)
+    end_time = getattr(record, "end_time", None)
+    video_size = getattr(record, "video_size", None)
+    targets = getattr(record, "target", []) or []
+    t0 = targets[0] if targets else None
+    confidence = float(getattr(t0, "score", 0.0) or 0.0) if t0 else 0.0
+    category = str(getattr(t0, "category", "METEOR")) if t0 else None
+    pt1 = list(getattr(t0, "pt1", [])) if t0 else None
+    pt2 = list(getattr(t0, "pt2", [])) if t0 else None
+    # Dedup key: coarse time+space bucket
+    cx = (
+        int(((pt1[0] + pt2[0]) / 2) // 20) if pt1 and pt2 and len(pt1) == 2 and len(pt2) == 2 else 0
+    )
+    cy = (
+        int(((pt1[1] + pt2[1]) / 2) // 20) if pt1 and pt2 and len(pt1) == 2 and len(pt2) == 2 else 0
+    )
+    bucket = int((start_frame or 0) // max(1, int(dedup_cooldown_s * 25)))
+    dedup_key = f"{source}|{bucket}|{cx}|{cy}|{category}"
+    event = MeteorEvent(
+        event_id=str(uuid.uuid4()),
+        occurred_at_utc=utc_now(),
+        t_ms=None,
+        frame_index=int(start_frame) if start_frame is not None else None,
+        confidence=confidence,
+        bbox_or_line=[pt1, pt2] if pt1 and pt2 else None,
+        track_id=None,
+        source=(redact_url(source) or source),
+        snapshot_path=None,
+        status="detected",
+        dedup_key=dedup_key,
+        category=category,
+        raw={
+            "start_time": start_time,
+            "end_time": end_time,
+            "start_frame": start_frame,
+            "end_frame": end_frame,
+            "video_size": video_size,
+            "target_count": len(targets),
+        },
+    )
+    return event.model_dump(mode="json")
+
+
+def _stack_frames(frames: list[np.ndarray]) -> np.ndarray | None:
+    if not frames:
+        return None
+    stacked = frames[0].copy()
+    for f in frames[1:]:
+        if f.shape == stacked.shape:
+            np.maximum(stacked, f, out=stacked)
+    return stacked
+
+
+def _save_snapshot_png(frames: list[np.ndarray], out_path: Path) -> str | None:
+    if not frames:
+        return None
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    img = _stack_frames(frames)
+    if img is None:
+        return None
+    ok = cv2.imwrite(str(out_path), img)
+    return str(out_path) if ok else None
+
+
+def _prune_snapshots(snapshots_dir: Path, max_count: int) -> None:
+    if max_count <= 0:
+        return
+    pngs = sorted(snapshots_dir.glob("*.png"), key=lambda p: p.stat().st_mtime)
+    extra = len(pngs) - max_count
+    for p in pngs[: max(0, extra)]:
+        try:
+            p.unlink()
+        except Exception:
+            pass
+
+
+def worker_main(config_dict: dict[str, Any], out_queue: Any, stop_event: Any, resolved_dict: dict[str, Any] | None = None, runtime_opts: dict[str, Any] | None = None) -> None:
+    """Worker process entrypoint. Must be top-level/picklable for Windows spawn."""
+    vendor_root = _ensure_vendor_on_syspath()
+
+    def _qput(msg: dict[str, Any], timeout: float = 1.0) -> None:
+        try:
+            out_queue.put(msg, timeout=timeout)
+        except Exception:
+            # Never block worker forever on a full/stale queue.
+            pass
+
+    try:
+        cfg = StreamConfig.model_validate(config_dict)
+    except Exception as e:
+        _qput({"type": "error", "error": f"Invalid config: {e}"})
+        return
+
+    # Register vendor root on sys.path before MetLib imports (Windows spawn safe).
+    _ensure_vendor_on_syspath()
+
+    try:
+        from MetLib import get_detector, get_loader
+        from MetLib.metlog import get_default_logger, set_default_logger
+        from MetLib.metstruct import MainDetectCfg
+    except Exception as e:
+        _qput({"type": "error", "error": f"Failed to import MetDetPy: {e}"})
+        return
+
+    try:
+        from meteortrack.ingest.resolver import resolve_stream
+        from meteortrack.redaction import redact_url
+
+        runtime_opts = runtime_opts or {}
+        if resolved_dict is None:
+            resolved = resolve_stream(cfg).model_dump(mode="json")
+        else:
+            resolved = dict(resolved_dict)
+        _qput({
+            "type": "status",
+            "state": "RESOLVED",
+            "resolved": {
+                "original_source": redact_url(resolved.get("original_source")),
+                "resolver_used": resolved.get("resolver_used"),
+                "is_live": resolved.get("is_live"),
+            },
+        })
+
+        # Config
+        repo_root = Path(__file__).resolve().parents[3]
+        config_path = Path(cfg.config_path)
+        if not config_path.is_absolute():
+            if str(config_path).replace('\\','/').startswith('vendor/'):
+                config_path = (repo_root / config_path).resolve()
+            else:
+                config_path = (vendor_root / config_path).resolve()
+        config_path = config_path.resolve()
+        # Containment: allow config under repo/vendor root only.
+        if not (str(config_path).startswith(str(vendor_root.resolve())) or str(config_path).startswith(str(repo_root.resolve()))):
+            raise ValueError("config_path escapes allowed roots")
+        met_cfg = MainDetectCfg.from_json_file(str(config_path))
+
+        # Provider
+        provider_status = resolve_provider(cfg.provider)
+        _apply_provider(met_cfg, provider_status)
+        _qput({"type": "health_provider", "provider": provider_status.model_dump(mode="json")})
+
+        # Weight sanity
+        _sanitize_weight_paths(met_cfg, vendor_root)
+
+        # Logger (backend mode)
+        set_default_logger(False, "backend")
+        met_logger = get_default_logger()
+        try:
+            met_logger.start()
+        except Exception:
+            pass
+
+        VideoLoaderCls = get_loader(met_cfg.loader.name)
+        # Use our header-safe wrapper for all sources (supports format/options/timeout).
+        VideoWrapperCls = _make_video_wrapper_cls(resolved, cfg)
+
+        mask_name = cfg.mask_path
+        if mask_name:
+            mp = Path(mask_name)
+            if not mp.is_absolute():
+                mask_name = str((Path(__file__).resolve().parents[3] / mp).resolve())
+
+        resize_option = met_cfg.loader.resize
+        exp_option = met_cfg.loader.exp_time
+        exp_upper_bound = met_cfg.loader.upper_bound
+        merge_func = met_cfg.loader.merge_func
+        grayscale = met_cfg.loader.grayscale
+
+        # Frame ring buffer for snapshots (index -> frame copy)
+        ring: deque[tuple[int, np.ndarray]] = deque(maxlen=90)
+
+        def frame_sink(index: int, frame: np.ndarray) -> None:
+            # keep a small copy for snapshot stacking
+            try:
+                ring.append((int(index), frame.copy()))
+            except Exception:
+                pass
+
+        video_loader = VideoLoaderCls(
+            VideoWrapperCls,
+            str(resolved["playable_url"]),
+            mask_name,
+            resize_option,
+            hwaccel=met_cfg.loader.hwaccel,
+            start_time=None,
+            end_time=None,
+            grayscale=grayscale,
+            exp_option=exp_option,
+            exp_upper_bound=exp_upper_bound,
+            merge_func=merge_func,
+            continue_on_err=True,
+            frame_sink=frame_sink,
+        )
+        video_loader.start()
+
+        DetectorCls = get_detector(met_cfg.detector.name)
+        from MetLib.utils import RuntimeParams
+
+        rt_param = RuntimeParams(
+            fps=video_loader.fps,
+            exp_frame=video_loader.exp_frame,
+            eq_fps=video_loader.eq_fps,
+            eq_int_fps=video_loader.eq_int_fps,
+            exp_time=video_loader.exp_time,
+            runtime_size=video_loader.runtime_size,
+            raw_size=video_loader.raw_size,
+            positive_category_list=["METEOR", "RED_SPRITE"],
+        )
+
+        detector = DetectorCls(
+            window_sec=met_cfg.detector.window_sec,
+            fps=rt_param.eq_fps,
+            mask=video_loader.mask,
+            cfg=met_cfg.detector.cfg,
+            logger=met_logger,
+        )
+
+        from MetLib.collector import MeteorCollector
+
+        # Recheck loader: reuse same source is risky; disable recheck stacking loader for live v1 simplicity.
+        meteor_collector = MeteorCollector(
+            met_cfg.collector,
+            rt_param,
+            video_loader=None,
+            logger=met_logger,
+            mask_name=mask_name,
+            frame_cache=None,
+            producer_maxsize=getattr(video_loader, "maxsize", 0),
+        )
+
+        _qput({"type": "status", "state": "STREAMING"})
+
+        start_frame = video_loader.start_frame
+        end_frame = video_loader.end_frame
+        last_emitted = 0
+        snapshots_dir = Path((runtime_opts or {}).get("snapshots_dir") or (Path(__file__).resolve().parents[3] / "snapshots"))
+        snapshots_dir.mkdir(parents=True, exist_ok=True)
+        max_snapshots = int((runtime_opts or {}).get("max_snapshots", 500))
+
+        for prog_int, i in enumerate(range(start_frame, end_frame, rt_param.exp_frame)):
+            if stop_event.is_set():
+                break
+            x = video_loader.pop()
+            if video_loader.stopped or x is None:
+                break
+
+            # Keep a ring copy even if frame_sink wasn't called by loader.
+            try:
+                ring.append((int(i), x.copy()))
+            except Exception:
+                pass
+
+            detector.update(x)
+            lines, cates = detector.detect()
+            if len(lines) or (
+                ((i - start_frame) // max(1, rt_param.exp_frame)) % max(1, rt_param.eq_int_fps) == 0
+            ):
+                meteor_collector.update(i, lines=lines, cates=cates)
+
+            # Poll exporter for finalized records
+            met_list = getattr(meteor_collector.met_exporter, "meteor_list", [])
+            if len(met_list) > last_emitted:
+                for rec in met_list[last_emitted:]:
+                    ev = _mdrecord_to_event(
+                        rec,
+                        source=str(resolved.get("original_source") or cfg.source),
+                        dedup_cooldown_s=cfg.cooldown_seconds,
+                    )
+                    # Snapshot stacking for record range
+                    sf = getattr(rec, "start_frame", None)
+                    ef = getattr(rec, "end_frame", None)
+                    frames_for_snap = [
+                        f
+                        for (fi, f) in list(ring)
+                        if (sf is None or fi >= sf) and (ef is None or fi <= ef)
+                    ]
+                    if not frames_for_snap and ring:
+                        frames_for_snap = [ring[-1][1]]
+                    snap_name = f"{ev['event_id']}.png"
+                    snap_path = _save_snapshot_png(frames_for_snap, snapshots_dir / snap_name)
+                    if snap_path:
+                        ev["snapshot_path"] = snap_path
+                        _prune_snapshots(snapshots_dir, max_snapshots)
+                    _qput({"type": "meteor_event", "event": ev})
+                last_emitted = len(met_list)
+
+            # Simple live pacing to avoid runaway CPU on file sources in live mode.
+            if cfg.live_mode:
+                # Best-effort: pace by frame index / fps.
+                target_s = (prog_int * rt_param.exp_frame) / max(float(rt_param.fps), 1e-6) * 0.9
+                # no global t0; use wall clock per loop start stored on function attribute
+                t0 = getattr(worker_main, "_t0", None)
+                if t0 is None:
+                    t0 = time.perf_counter()
+                    worker_main._t0 = t0
+                elapsed = time.perf_counter() - t0
+                if elapsed < target_s:
+                    time.sleep(min(0.5, target_s - elapsed))
+
+        # finalize
+        try:
+            meteor_collector.clear()
+        except Exception:
+            pass
+        # drain final
+        met_list = getattr(meteor_collector.met_exporter, "meteor_list", [])
+        if len(met_list) > last_emitted:
+            for rec in met_list[last_emitted:]:
+                ev = _mdrecord_to_event(
+                    rec,
+                    source=str(resolved.get("original_source") or cfg.source),
+                    dedup_cooldown_s=cfg.cooldown_seconds,
+                )
+                sf = getattr(rec, "start_frame", None)
+                ef = getattr(rec, "end_frame", None)
+                frames_for_snap = [
+                    f
+                    for (fi, f) in list(ring)
+                    if (sf is None or fi >= sf) and (ef is None or fi <= ef)
+                ]
+                if not frames_for_snap and ring:
+                    frames_for_snap = [ring[-1][1]]
+                snap_name = f"{ev['event_id']}.png"
+                snap_path = _save_snapshot_png(frames_for_snap, snapshots_dir / snap_name)
+                if snap_path:
+                    ev["snapshot_path"] = snap_path
+                    _prune_snapshots(snapshots_dir, max_snapshots)
+                    _qput({"type": "meteor_event", "event": ev})
+
+        try:
+            if video_loader is not None:
+                video_loader.release()
+        except Exception:
+            pass
+        try:
+            if met_logger is not None:
+                met_logger.stop()
+        except Exception:
+            pass
+
+        _qput({"type": "status", "state": "STOPPED"})
+
+    except Exception as e:
+        logger.exception("worker failed")
+        _qput({"type": "error", "error": str(e)})
+        _qput({"type": "status", "state": "STOPPED"})
+
+
+class DetectorAdapter:
+    def __init__(self) -> None:
+        self._ctx = get_context("spawn")
+        self._proc: Any = None
+        self._queue: Any = None
+        self._stop_event: Any = None
+
+    def start(self, config: StreamConfig, *, resolved_dict: dict[str, Any] | None = None, runtime_opts: dict[str, Any] | None = None) -> None:
+        self.stop()
+        self._queue = self._ctx.Queue(maxsize=500)
+        self._stop_event = self._ctx.Event()
+        self._proc = self._ctx.Process(
+            target=worker_main,
+            args=(config.model_dump(mode="json"), self._queue, self._stop_event, resolved_dict, runtime_opts or {}),
+            daemon=True,
+        )
+        self._proc.start()
+
+    def stop(self, timeout_s: float = 5.0) -> None:
+        proc = self._proc
+        ev = self._stop_event
+        self._proc = None
+        self._stop_event = None
+        if ev is not None:
+            try:
+                ev.set()
+            except Exception:
+                pass
+        if proc is not None:
+            try:
+                proc.join(timeout=timeout_s)
+            except Exception:
+                pass
+            if proc.is_alive():
+                try:
+                    proc.terminate()
+                except Exception:
+                    pass
+
+    def poll(self, max_items: int = 50) -> list[dict[str, Any]]:
+        q = self._queue
+        if q is None:
+            return []
+        items: list[dict[str, Any]] = []
+        for _ in range(max_items):
+            try:
+                items.append(q.get_nowait())
+            except queue.Empty:
+                break
+            except Exception:
+                break
+        return items
+
+    def is_running(self) -> bool:
+        return bool(self._proc and self._proc.is_alive())
+
