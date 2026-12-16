@@ -61,7 +61,7 @@ def create_app(
             except Exception:
                 pass
 
-    app = FastAPI(title="meteor-live-tracker", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Live Meteor Shower Tracker", version="0.1.0", lifespan=lifespan)
     app.state.store = store
     app.state.data_dir = data_dir
     app.state.snapshots_dir = snapshots_dir
@@ -234,7 +234,7 @@ def create_app(
         await ws.accept()
         broadcaster.clients.add(ws)
         try:
-            await ws.send_json(WSEnvelope(type="hello", payload={"message": "meteor-live-tracker"}).model_dump(mode="json"))
+            await ws.send_json(WSEnvelope(type="hello", payload={"message": "Live Meteor Shower Tracker"}).model_dump(mode="json"))
             await ws.send_json(WSEnvelope(type="counter_state", payload=store.counter.model_dump(mode="json")).model_dump(mode="json"))
             await ws.send_json(WSEnvelope(type="health", payload=app.state.health.model_dump(mode="json")).model_dump(mode="json"))
             while True:

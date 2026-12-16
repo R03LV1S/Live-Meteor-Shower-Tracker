@@ -193,6 +193,6 @@ conflicts = [[{ extra = "cpu" }, { extra = "directml" }, { extra = "cuda" }, { e
 2. **opencv headless:** keep non-headless `opencv-python<=4.12.0.88` for safety (recommended) vs headless + shim.
 3. **Process model:** multiprocessing worker (recommended) vs in-process thread.
 4. **TikTok/streams:** `streamlink/yt-dlp` can resolve URLs, but headered URLs may need adapter-side open options; confirm acceptable.
-5. **GitHub publish:** deferred until Phase 6 approval; owner `R03LV1S`, repo `meteor-live-tracker`, public (per manifest).
+5. **GitHub publish:** deferred until Phase 6 approval; owner `R03LV1S`, repo `live-meteor-shower-tracker`, public (per manifest).
 
 **Phase 0 complete. No feature code written. Awaiting your “GO Phase 1” (and decisions on blockers 1-4).**

@@ -1,4 +1,4 @@
-# meteor-live-tracker
+# Live Meteor Shower Tracker
 
 Real-time meteor streak tracker built on [MetDetPy](https://github.com/LilacMeteorObservatory/MetDetPy) (MPL-2.0).  
 Runs as a local Python app with a web dashboard and OBS/TikTok LIVE Studio browser overlay.
@@ -25,7 +25,7 @@ Runs as a local Python app with a web dashboard and OBS/TikTok LIVE Studio brows
 
 ```bash
 git clone --recurse-submodules <repo-url>
-cd meteor-live-tracker
+cd live-meteor-shower-tracker
 
 # CPU (default; includes CoreML on macOS via onnxruntime)
 uv sync --extra cpu --extra dev

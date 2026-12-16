@@ -1,4 +1,4 @@
-# AGENTS.md — meteor-live-tracker
+# AGENTS.md — Live Meteor Shower Tracker
 
 ## Project rules (must follow)
 

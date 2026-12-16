@@ -10,7 +10,7 @@ from meteortrack.server.broadcaster import WSBroadcaster
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="meteor-track", description="Run meteor-live-tracker local server")
+    p = argparse.ArgumentParser(prog="meteor-track", description="Run Live Meteor Shower Tracker local server")
     p.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     p.add_argument("--port", type=int, default=8765, help="Bind port (default: 8765)")
     p.add_argument("--data-dir", default="data")

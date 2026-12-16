@@ -7,10 +7,10 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 conflicts = [[
-    { package = "meteor-live-tracker", extra = "cpu" },
-    { package = "meteor-live-tracker", extra = "cuda" },
-    { package = "meteor-live-tracker", extra = "directml" },
-    { package = "meteor-live-tracker", extra = "openvino" },
+    { package = "live-meteor-shower-tracker", extra = "cpu" },
+    { package = "live-meteor-shower-tracker", extra = "cuda" },
+    { package = "live-meteor-shower-tracker", extra = "directml" },
+    { package = "live-meteor-shower-tracker", extra = "openvino" },
 ]]
 
 [[package]]
@@ -108,7 +108,7 @@ name = "cffi"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pycparser", marker = "implementation_name != 'PyPy' or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-cuda') or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-directml') or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-openvino') or (extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-directml') or (extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-openvino') or (extra == 'extra-19-meteor-live-tracker-directml' and extra == 'extra-19-meteor-live-tracker-openvino')" },
+    { name = "pycparser", marker = "implementation_name != 'PyPy' or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-cuda') or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (extra == 'extra-26-live-meteor-shower-tracker-directml' and extra == 'extra-26-live-meteor-shower-tracker-openvino')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz", hash = "sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be", size = 530807, upload-time = "2026-08-03T21:21:18.939Z" }
 wheels = [
@@ -397,6 +397,71 @@ wheels = [
 ]
 
 [[package]]
+name = "live-meteor-shower-tracker"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "av", version = "18.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-cuda') or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (extra == 'extra-26-live-meteor-shower-tracker-directml' and extra == 'extra-26-live-meteor-shower-tracker-openvino')" },
+    { name = "av", version = "19.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-cuda') or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (extra == 'extra-26-live-meteor-shower-tracker-directml' and extra == 'extra-26-live-meteor-shower-tracker-openvino')" },
+    { name = "dacite" },
+    { name = "fastapi" },
+    { name = "numpy" },
+    { name = "opencv-python" },
+    { name = "pydantic" },
+    { name = "tqdm" },
+    { name = "uvicorn", extra = ["standard"] },
+    { name = "websockets" },
+]
+
+[package.optional-dependencies]
+cpu = [
+    { name = "onnxruntime" },
+]
+cuda = [
+    { name = "onnxruntime-gpu", marker = "sys_platform != 'darwin'" },
+]
+dev = [
+    { name = "httpx" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "ruff" },
+]
+directml = [
+    { name = "onnxruntime-directml", marker = "sys_platform == 'win32'" },
+]
+openvino = [
+    { name = "onnxruntime-openvino", marker = "sys_platform == 'linux'" },
+]
+streams = [
+    { name = "streamlink" },
+    { name = "yt-dlp" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "av", specifier = ">=15.0.0" },
+    { name = "dacite", specifier = ">=1.9.0" },
+    { name = "fastapi", specifier = ">=0.115.0" },
+    { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27.0" },
+    { name = "numpy", specifier = ">=2.0.0,<2.3.0" },
+    { name = "onnxruntime", marker = "extra == 'cpu'", specifier = ">=1.18.0,<2" },
+    { name = "onnxruntime-directml", marker = "sys_platform == 'win32' and extra == 'directml'", specifier = ">=1.18.0" },
+    { name = "onnxruntime-gpu", marker = "sys_platform != 'darwin' and extra == 'cuda'", specifier = ">=1.18.0" },
+    { name = "onnxruntime-openvino", marker = "sys_platform == 'linux' and extra == 'openvino'", specifier = ">=1.18.0" },
+    { name = "opencv-python", specifier = ">=4.10.0,<=4.12.0.88" },
+    { name = "pydantic", specifier = ">=2.9.0" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3.0" },
+    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24.0" },
+    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8.0" },
+    { name = "streamlink", marker = "extra == 'streams'", specifier = ">=7.0.0" },
+    { name = "tqdm", specifier = ">=4.66.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.32.0" },
+    { name = "websockets", specifier = ">=13.0" },
+    { name = "yt-dlp", marker = "extra == 'streams'", specifier = ">=2025.1.1" },
+]
+provides-extras = ["cpu", "directml", "cuda", "openvino", "streams", "dev"]
+
+[[package]]
 name = "lxml"
 version = "6.2.1"
 source = { registry = "https://pypi.org/simple" }
@@ -461,71 +526,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/6e/c8/27bbc275ee2e131e7907a99c997d273d7104f2c932d9639d1ce5c599f51a/lxml-6.2.1-pp311-pypy311_pp73-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:34ba0b0e2e5bbcf0cc8f427eec0c37e6c9d6188cca957d412c13d9559f1e18fe", size = 4448315, upload-time = "2026-11-29T18:02:37.378Z" },
     { url = "https://files.pythonhosted.org/packages/7d/3d/28b6b199b44f3511f296632fe5f5d3879cd85b988fa9f694b56b88274fb8/lxml-6.2.1-pp311-pypy311_pp73-win_amd64.whl", hash = "sha256:f946b44fa8ba45f9c287287e41916c4681d92ce05435782740e853f80f3bc739", size = 3542826, upload-time = "2026-11-29T18:02:39.298Z" },
 ]
-
-[[package]]
-name = "meteor-live-tracker"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "av", version = "18.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-cuda') or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-directml') or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-openvino') or (extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-directml') or (extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-openvino') or (extra == 'extra-19-meteor-live-tracker-directml' and extra == 'extra-19-meteor-live-tracker-openvino')" },
-    { name = "av", version = "19.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-cuda') or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-directml') or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-openvino') or (extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-directml') or (extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-openvino') or (extra == 'extra-19-meteor-live-tracker-directml' and extra == 'extra-19-meteor-live-tracker-openvino')" },
-    { name = "dacite" },
-    { name = "fastapi" },
-    { name = "numpy" },
-    { name = "opencv-python" },
-    { name = "pydantic" },
-    { name = "tqdm" },
-    { name = "uvicorn", extra = ["standard"] },
-    { name = "websockets" },
-]
-
-[package.optional-dependencies]
-cpu = [
-    { name = "onnxruntime" },
-]
-cuda = [
-    { name = "onnxruntime-gpu", marker = "sys_platform != 'darwin'" },
-]
-dev = [
-    { name = "httpx" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "ruff" },
-]
-directml = [
-    { name = "onnxruntime-directml", marker = "sys_platform == 'win32'" },
-]
-openvino = [
-    { name = "onnxruntime-openvino", marker = "sys_platform == 'linux'" },
-]
-streams = [
-    { name = "streamlink" },
-    { name = "yt-dlp" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "av", specifier = ">=15.0.0" },
-    { name = "dacite", specifier = ">=1.9.0" },
-    { name = "fastapi", specifier = ">=0.115.0" },
-    { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27.0" },
-    { name = "numpy", specifier = ">=2.0.0,<2.3.0" },
-    { name = "onnxruntime", marker = "extra == 'cpu'", specifier = ">=1.18.0,<2" },
-    { name = "onnxruntime-directml", marker = "sys_platform == 'win32' and extra == 'directml'", specifier = ">=1.18.0" },
-    { name = "onnxruntime-gpu", marker = "sys_platform != 'darwin' and extra == 'cuda'", specifier = ">=1.18.0" },
-    { name = "onnxruntime-openvino", marker = "sys_platform == 'linux' and extra == 'openvino'", specifier = ">=1.18.0" },
-    { name = "opencv-python", specifier = ">=4.10.0,<=4.12.0.88" },
-    { name = "pydantic", specifier = ">=2.9.0" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3.0" },
-    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24.0" },
-    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8.0" },
-    { name = "streamlink", marker = "extra == 'streams'", specifier = ">=7.0.0" },
-    { name = "tqdm", specifier = ">=4.66.0" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.32.0" },
-    { name = "websockets", specifier = ">=13.0" },
-    { name = "yt-dlp", marker = "extra == 'streams'", specifier = ">=2025.1.1" },
-]
-provides-extras = ["cpu", "directml", "cuda", "openvino", "streams", "dev"]
 
 [[package]]
 name = "mpmath"
@@ -905,7 +905,7 @@ name = "pytest"
 version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-cuda') or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-directml') or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-openvino') or (extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-directml') or (extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-openvino') or (extra == 'extra-19-meteor-live-tracker-directml' and extra == 'extra-19-meteor-live-tracker-openvino')" },
+    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-cuda') or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (extra == 'extra-26-live-meteor-shower-tracker-directml' and extra == 'extra-26-live-meteor-shower-tracker-openvino')" },
     { name = "iniconfig" },
     { name = "packaging" },
     { name = "pluggy" },
@@ -922,7 +922,7 @@ version = "1.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pytest" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-cuda') or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-directml') or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-openvino') or (extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-directml') or (extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-openvino') or (extra == 'extra-19-meteor-live-tracker-directml' and extra == 'extra-19-meteor-live-tracker-openvino')" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-cuda') or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (extra == 'extra-26-live-meteor-shower-tracker-directml' and extra == 'extra-26-live-meteor-shower-tracker-openvino')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/2c/de/80724f9b5b9eca1a654179cae6edc51aaa0a355a9834a736e2a188b91780/pytest_asyncio-1.5.0.tar.gz", hash = "sha256:92c8fa83ca419fd0d4bd6a34df6520dae435841d3733c319343249492adf37f7", size = 146227, upload-time = "2026-11-12T16:35:49.845Z" }
 wheels = [
@@ -1039,7 +1039,7 @@ version = "1.10.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-cuda') or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-directml') or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-openvino') or (extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-directml') or (extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-openvino') or (extra == 'extra-19-meteor-live-tracker-directml' and extra == 'extra-19-meteor-live-tracker-openvino')" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-cuda') or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (extra == 'extra-26-live-meteor-shower-tracker-directml' and extra == 'extra-26-live-meteor-shower-tracker-openvino')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/48/bb/3d8757f21e9a53d9035c9eb039a777047139a16bfdbedfc7a58241c3d914/starlette-1.10.0.tar.gz", hash = "sha256:b8399098d4c1e3522734f7235dc79b1fc967f96cf139c81e0fa30479e0685f9b", size = 2734356, upload-time = "2026-10-24T15:04:12.342Z" }
 wheels = [
@@ -1087,7 +1087,7 @@ name = "tqdm"
 version = "4.70.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-cuda') or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-directml') or (extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-openvino') or (extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-directml') or (extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-openvino') or (extra == 'extra-19-meteor-live-tracker-directml' and extra == 'extra-19-meteor-live-tracker-openvino')" },
+    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-cuda') or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (extra == 'extra-26-live-meteor-shower-tracker-directml' and extra == 'extra-26-live-meteor-shower-tracker-openvino')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0d/ea/b2a5bd54b28a324dae8211928b2d730b6547500342c7e6c6dea08bd0a485/tqdm-4.70.1.tar.gz", hash = "sha256:cefd0eca11b2a37a3aee776544d4f4ae913f02688135b5556b8788dfa474afc4", size = 171846, upload-time = "2026-09-11T07:25:16.601Z" }
 wheels = [
@@ -1100,7 +1100,7 @@ version = "0.35.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "attrs" },
-    { name = "cffi", marker = "(implementation_name != 'pypy' and os_name == 'nt') or (implementation_name == 'pypy' and extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-cuda') or (implementation_name == 'pypy' and extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-directml') or (implementation_name == 'pypy' and extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-openvino') or (implementation_name == 'pypy' and extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-directml') or (implementation_name == 'pypy' and extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-openvino') or (implementation_name == 'pypy' and extra == 'extra-19-meteor-live-tracker-directml' and extra == 'extra-19-meteor-live-tracker-openvino') or (os_name != 'nt' and extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-cuda') or (os_name != 'nt' and extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-directml') or (os_name != 'nt' and extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-openvino') or (os_name != 'nt' and extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-directml') or (os_name != 'nt' and extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-openvino') or (os_name != 'nt' and extra == 'extra-19-meteor-live-tracker-directml' and extra == 'extra-19-meteor-live-tracker-openvino')" },
+    { name = "cffi", marker = "(implementation_name != 'pypy' and os_name == 'nt') or (implementation_name == 'pypy' and extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-cuda') or (implementation_name == 'pypy' and extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (implementation_name == 'pypy' and extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (implementation_name == 'pypy' and extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (implementation_name == 'pypy' and extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (implementation_name == 'pypy' and extra == 'extra-26-live-meteor-shower-tracker-directml' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (os_name != 'nt' and extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-cuda') or (os_name != 'nt' and extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (os_name != 'nt' and extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (os_name != 'nt' and extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (os_name != 'nt' and extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (os_name != 'nt' and extra == 'extra-26-live-meteor-shower-tracker-directml' and extra == 'extra-26-live-meteor-shower-tracker-openvino')" },
     { name = "idna" },
     { name = "outcome" },
     { name = "sniffio" },
@@ -1173,7 +1173,7 @@ standard = [
     { name = "httptools" },
     { name = "python-dotenv" },
     { name = "pyyaml" },
-    { name = "uvloop", marker = "(platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32') or (platform_python_implementation == 'PyPy' and extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-cuda') or (platform_python_implementation == 'PyPy' and extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-directml') or (platform_python_implementation == 'PyPy' and extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-openvino') or (platform_python_implementation == 'PyPy' and extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-directml') or (platform_python_implementation == 'PyPy' and extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-openvino') or (platform_python_implementation == 'PyPy' and extra == 'extra-19-meteor-live-tracker-directml' and extra == 'extra-19-meteor-live-tracker-openvino') or (sys_platform == 'cygwin' and extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-cuda') or (sys_platform == 'cygwin' and extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-directml') or (sys_platform == 'cygwin' and extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-openvino') or (sys_platform == 'cygwin' and extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-directml') or (sys_platform == 'cygwin' and extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-openvino') or (sys_platform == 'cygwin' and extra == 'extra-19-meteor-live-tracker-directml' and extra == 'extra-19-meteor-live-tracker-openvino') or (sys_platform == 'win32' and extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-cuda') or (sys_platform == 'win32' and extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-directml') or (sys_platform == 'win32' and extra == 'extra-19-meteor-live-tracker-cpu' and extra == 'extra-19-meteor-live-tracker-openvino') or (sys_platform == 'win32' and extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-directml') or (sys_platform == 'win32' and extra == 'extra-19-meteor-live-tracker-cuda' and extra == 'extra-19-meteor-live-tracker-openvino') or (sys_platform == 'win32' and extra == 'extra-19-meteor-live-tracker-directml' and extra == 'extra-19-meteor-live-tracker-openvino')" },
+    { name = "uvloop", marker = "(platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32') or (platform_python_implementation == 'PyPy' and extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-cuda') or (platform_python_implementation == 'PyPy' and extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (platform_python_implementation == 'PyPy' and extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (platform_python_implementation == 'PyPy' and extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (platform_python_implementation == 'PyPy' and extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (platform_python_implementation == 'PyPy' and extra == 'extra-26-live-meteor-shower-tracker-directml' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (sys_platform == 'cygwin' and extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-cuda') or (sys_platform == 'cygwin' and extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (sys_platform == 'cygwin' and extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (sys_platform == 'cygwin' and extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (sys_platform == 'cygwin' and extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (sys_platform == 'cygwin' and extra == 'extra-26-live-meteor-shower-tracker-directml' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (sys_platform == 'win32' and extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-cuda') or (sys_platform == 'win32' and extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (sys_platform == 'win32' and extra == 'extra-26-live-meteor-shower-tracker-cpu' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (sys_platform == 'win32' and extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-directml') or (sys_platform == 'win32' and extra == 'extra-26-live-meteor-shower-tracker-cuda' and extra == 'extra-26-live-meteor-shower-tracker-openvino') or (sys_platform == 'win32' and extra == 'extra-26-live-meteor-shower-tracker-directml' and extra == 'extra-26-live-meteor-shower-tracker-openvino')" },
     { name = "watchfiles" },
     { name = "websockets" },
 ]
