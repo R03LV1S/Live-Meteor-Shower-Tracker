@@ -140,6 +140,10 @@
 
     <section class="card" style="grid-column: 1 / -1;">
       <h2>Overlay style</h2>
+      <div class="row" style="margin:4px 0;">
+        <label>Schemes</label>
+        <span id="schemeRow" style="display:flex;gap:6px;flex-wrap:wrap;"></span>
+      </div>
       <div class="row">
         <label>Font</label>
         <select id="ovFont"></select>
@@ -150,6 +154,7 @@
         <input type="color" id="ovGlow" value="#4f8cff" style="width:44px;height:34px;padding:2px" />
         <label title="Glow effect strength">Effect</label>
         <select id="ovGlowLevel">
+          <option value="off">off</option>
           <option value="small">small</option>
           <option value="medium" selected>medium</option>
           <option value="heavy">heavy</option>
@@ -487,6 +492,32 @@
     };
 
     // ---- Overlay style ----
+    const OV_SCHEMES = [
+      { name: 'Classic', color: '#ffffff', glow: '#4f8cff' },
+      { name: 'Fire', color: '#ffdd66', glow: '#ff3300' },
+      { name: 'Ice', color: '#eaffff', glow: '#33ccff' },
+      { name: 'Neon', color: '#ff66ff', glow: '#00ffcc' },
+      { name: 'Emerald', color: '#ddffdd', glow: '#00ff66' },
+      { name: 'Gold', color: '#ffe066', glow: '#ffaa00' },
+      { name: 'Blood', color: '#ffcccc', glow: '#cc0000' },
+      { name: 'Stealth', color: '#cccccc', glow: '#444444' },
+    ];
+    for (const sc of OV_SCHEMES) {
+      const b = document.createElement('button');
+      b.className = 'secondary';
+      b.style.background = 'linear-gradient(90deg, ' + sc.color + ' 0%, ' + sc.color + ' 45%, ' + sc.glow + ' 55%, ' + sc.glow + ' 100%)';
+      b.style.color = '#ffffff';
+      b.style.textShadow = '0 0 3px #000, 0 0 6px #000';
+      b.style.fontWeight = '700';
+      b.textContent = sc.name;
+      b.title = 'Apply ' + sc.name + ' colors, then Save';
+      b.onclick = () => {
+        document.getElementById('ovColor').value = sc.color;
+        document.getElementById('ovGlow').value = sc.glow;
+        applyPreviewStyle();
+      };
+      document.getElementById('schemeRow').appendChild(b);
+    }
     const OV_FONTS = ["Arial","Helvetica","Verdana","Trebuchet MS","Segoe UI","system-ui","Georgia","Times New Roman","Courier New","Impact"];
     const ovFontSel = document.getElementById('ovFont');
     for (const f of OV_FONTS) {
@@ -496,6 +527,7 @@
     }
     function ovGlowShadow(glow, level) {
       const g = glow || '#4F8CFF';
+      if (level === 'off') return 'none';
       if (level === 'small') return '0 0 6px ' + g;
       if (level === 'heavy') return '0 0 10px ' + g + ', 0 0 24px ' + g + ', 0 0 48px ' + g + ', 0 2px 6px rgba(0,0,0,0.85)';
       return '0 0 8px ' + g + ', 0 0 18px ' + g + ', 0 2px 4px rgba(0,0,0,0.6)';

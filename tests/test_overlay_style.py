@@ -65,3 +65,9 @@ def test_validation_rejects_bad(tmp_path: Path, bad: dict) -> None:
 def test_save_rejects_non_object(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         ov.save_style(tmp_path, "nope")  # type: ignore[arg-type]
+
+
+def test_glow_level_off_accepted(tmp_path: Path) -> None:
+    s = ov.save_style(tmp_path, {"glow_level": "off"})
+    assert s["glow_level"] == "off"
+    assert ov.load_style(tmp_path)["glow_level"] == "off"

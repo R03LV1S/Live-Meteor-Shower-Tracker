@@ -52,6 +52,7 @@
     let animateEnabled = true;
     function glowShadow(glow, level) {
       const g = glow || '#4F8CFF';
+      if (level === 'off') return 'none';
       if (level === 'small') return `0 0 6px ${g}`;
       if (level === 'heavy') {
         return `0 0 10px ${g}, 0 0 24px ${g}, 0 0 48px ${g}, 0 2px 6px rgba(0,0,0,0.85)`;

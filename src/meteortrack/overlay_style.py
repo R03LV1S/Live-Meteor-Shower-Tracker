@@ -11,7 +11,7 @@ _lock = threading.Lock()
 _HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 _FONT_RE = re.compile(r"^[A-Za-z0-9 ,\-']{1,64}$")
 
-GLOW_LEVELS = ("small", "medium", "heavy")
+GLOW_LEVELS = ("off", "small", "medium", "heavy")
 ALIGNS = ("left", "center", "right")
 
 # Curated safe defaults; users can also type any font installed on their machine.
