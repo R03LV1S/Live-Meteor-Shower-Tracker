@@ -1,5 +1,43 @@
 @echo off
 setlocal
 cd /d %~dp0
-uv run meteor-track --host 127.0.0.1 --port 8765 %*
+title Live Meteor Shower Tracker
 
+rem --- 1) Ensure uv is installed (official installer, non-interactive) ---
+where uv >nul 2>nul
+if errorlevel 1 (
+  echo [setup] uv not found. Installing uv...
+  powershell -NoProfile -ExecutionPolicy ByPass -Command "irm https://astral.sh/uv/install.ps1 | iex"
+  set "PATH=%USERPROFILE%\.local\bin;%USERPROFILE%\.cargo\bin;%PATH%"
+  where uv >nul 2>nul
+  if errorlevel 1 (
+    echo [error] uv installation failed. See https://docs.astral.sh/uv/ and try again.
+    pause
+    exit /b 1
+  )
+)
+
+rem --- 2) Ensure FFmpeg is available (best effort, non-interactive) ---
+where ffmpeg >nul 2>nul
+if errorlevel 1 (
+  echo [setup] FFmpeg not found. Trying winget...
+  where winget >nul 2>nul
+  if not errorlevel 1 (
+    winget install -e --id Gyan.FFmpeg --accept-source-agreements --accept-package-agreements --silent
+    set "PATH=%LOCALAPPDATA%\Microsoft\WinGet\Links;%PATH%"
+  )
+  where ffmpeg >nul 2>nul
+  if errorlevel 1 (
+    echo [warning] FFmpeg still not found. Some sources may fail to load.
+    echo           Install later from https://ffmpeg.org/download.html or run: winget install Gyan.FFmpeg
+  )
+)
+
+rem --- 3) Adaptive pipeline: detect hardware, install deps, start server, open browser ---
+uv run python -m meteortrack.bootstrap --serve --port 8765 %*
+if errorlevel 1 (
+  echo.
+  echo [error] The tracker stopped with an error. Please screenshot this window for help.
+  pause
+)
+endlocal
