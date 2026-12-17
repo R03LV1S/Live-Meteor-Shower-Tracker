@@ -110,3 +110,28 @@ def test_non_finite_coords_and_sizes_are_unlocated() -> None:
     assert g["unlocated"] == 5
     assert g["event_cells"] == {}
     assert g["cells"] == []  # must not raise on int(NaN)
+
+
+def test_snapshot_streak_scaled_to_image_space(tmp_path: Path) -> None:
+    """Streak coords are source-video space; snapshots are downscaled frames.
+
+    Regression: unscaled raw coords drawn on a smaller frame landed in the
+    wrong grid cell (e.g. highlighted E3 while the line appeared in F).
+    """
+    import cv2
+
+    from meteortrack.detector.metdet_adapter import _save_snapshot_png
+
+    frames = [np.zeros((54, 96, 3), dtype=np.uint8)]
+    out = tmp_path / "scaled.png"
+    assert (
+        _save_snapshot_png(frames, out, streak=[[100, 100], [200, 200]], video_size=[1280, 720])
+        is not None
+    )
+    img = cv2.imread(str(out))
+    yellow = (img[:, :, 2] > 200) & (img[:, :, 1] > 200) & (img[:, :, 0] < 100)
+    assert int(yellow.sum()) > 0  # unscaled coords would clip outside this frame
+    ys, xs = np.where(yellow)
+    # scaled: (100,100)*(96/1280) = (7.5,7.5) .. (15,15)
+    assert 5 <= xs.min() and xs.max() <= 18
+    assert 5 <= ys.min() and ys.max() <= 18

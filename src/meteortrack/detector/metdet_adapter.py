@@ -358,7 +358,9 @@ def _stack_frames(frames: list[np.ndarray]) -> np.ndarray | None:
     return stacked
 
 
-def _save_snapshot_png(frames: list[np.ndarray], out_path: Path, streak: Any = None) -> str | None:
+def _save_snapshot_png(
+    frames: list[np.ndarray], out_path: Path, streak: Any = None, video_size: Any = None
+) -> str | None:
     if not frames:
         return None
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -372,11 +374,26 @@ def _save_snapshot_png(frames: list[np.ndarray], out_path: Path, streak: Any = N
             and len(streak) == 2
             and all(isinstance(p, (list, tuple)) and len(p) >= 2 for p in streak)
         ):
-            pt1 = (int(streak[0][0]), int(streak[0][1]))
-            pt2 = (int(streak[1][0]), int(streak[1][1]))
-            cv2.line(img, pt1, pt2, (0, 255, 255), 2, cv2.LINE_AA)
-            cv2.circle(img, pt1, 3, (0, 165, 255), -1)
-            cv2.circle(img, pt2, 3, (0, 165, 255), -1)
+            pt1 = (float(streak[0][0]), float(streak[0][1]))
+            pt2 = (float(streak[1][0]), float(streak[1][1]))
+            # Coordinates are in source-video space; snapshots are downscaled
+            # runtime frames, so scale the streak into the image's own space.
+            if (
+                isinstance(video_size, (list, tuple))
+                and len(video_size) == 2
+                and float(video_size[0]) > 0
+                and float(video_size[1]) > 0
+            ):
+                ih, iw = img.shape[:2]
+                sx = iw / float(video_size[0])
+                sy = ih / float(video_size[1])
+                pt1 = (pt1[0] * sx, pt1[1] * sy)
+                pt2 = (pt2[0] * sx, pt2[1] * sy)
+            p1 = (int(round(pt1[0])), int(round(pt1[1])))
+            p2 = (int(round(pt2[0])), int(round(pt2[1])))
+            cv2.line(img, p1, p2, (0, 255, 255), 2, cv2.LINE_AA)
+            cv2.circle(img, p1, 3, (0, 165, 255), -1)
+            cv2.circle(img, p2, 3, (0, 165, 255), -1)
     except Exception:
         pass  # drawing must never break snapshot export
     ok = cv2.imwrite(str(out_path), img)
@@ -668,7 +685,7 @@ def worker_main(
                         frames_for_snap = [ring[-1][1]]
                     snap_name = _snapshot_name_for(ev)
                     snap_path = _save_snapshot_png(
-                        frames_for_snap, snapshots_dir / snap_name, streak=ev.get("bbox_or_line")
+                        frames_for_snap, snapshots_dir / snap_name, streak=ev.get("bbox_or_line"), video_size=(ev.get("raw") or {}).get("video_size")
                     )
                     if snap_path:
                         ev["snapshot_path"] = snap_path
@@ -721,7 +738,7 @@ def worker_main(
                     frames_for_snap = [ring[-1][1]]
                 snap_name = _snapshot_name_for(ev)
                 snap_path = _save_snapshot_png(
-                    frames_for_snap, snapshots_dir / snap_name, streak=ev.get("bbox_or_line")
+                    frames_for_snap, snapshots_dir / snap_name, streak=ev.get("bbox_or_line"), video_size=(ev.get("raw") or {}).get("video_size")
                 )
                 if snap_path:
                     ev["snapshot_path"] = snap_path
