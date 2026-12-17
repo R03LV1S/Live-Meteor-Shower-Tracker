@@ -251,13 +251,29 @@ def _stack_frames(frames: list[np.ndarray]) -> np.ndarray | None:
     return stacked
 
 
-def _save_snapshot_png(frames: list[np.ndarray], out_path: Path) -> str | None:
+def _save_snapshot_png(
+    frames: list[np.ndarray], out_path: Path, streak: Any = None
+) -> str | None:
     if not frames:
         return None
     out_path.parent.mkdir(parents=True, exist_ok=True)
     img = _stack_frames(frames)
     if img is None:
         return None
+    # Draw the detected streak (and endpoints) so the snapshot is self-explanatory.
+    try:
+        if (
+            isinstance(streak, (list, tuple))
+            and len(streak) == 2
+            and all(isinstance(p, (list, tuple)) and len(p) >= 2 for p in streak)
+        ):
+            pt1 = (int(streak[0][0]), int(streak[0][1]))
+            pt2 = (int(streak[1][0]), int(streak[1][1]))
+            cv2.line(img, pt1, pt2, (0, 255, 255), 2, cv2.LINE_AA)
+            cv2.circle(img, pt1, 3, (0, 165, 255), -1)
+            cv2.circle(img, pt2, 3, (0, 165, 255), -1)
+    except Exception:
+        pass  # drawing must never break snapshot export
     ok = cv2.imwrite(str(out_path), img)
     return str(out_path) if ok else None
 
@@ -478,7 +494,7 @@ def worker_main(config_dict: dict[str, Any], out_queue: Any, stop_event: Any, re
                     if not frames_for_snap and ring:
                         frames_for_snap = [ring[-1][1]]
                     snap_name = _snapshot_name_for(ev)
-                    snap_path = _save_snapshot_png(frames_for_snap, snapshots_dir / snap_name)
+                    snap_path = _save_snapshot_png(frames_for_snap, snapshots_dir / snap_name, streak=ev.get("bbox_or_line"))
                     if snap_path:
                         ev["snapshot_path"] = snap_path
                         _prune_snapshots(snapshots_dir, max_snapshots)
@@ -522,7 +538,7 @@ def worker_main(config_dict: dict[str, Any], out_queue: Any, stop_event: Any, re
                 if not frames_for_snap and ring:
                     frames_for_snap = [ring[-1][1]]
                 snap_name = _snapshot_name_for(ev)
-                snap_path = _save_snapshot_png(frames_for_snap, snapshots_dir / snap_name)
+                snap_path = _save_snapshot_png(frames_for_snap, snapshots_dir / snap_name, streak=ev.get("bbox_or_line"))
                 if snap_path:
                     ev["snapshot_path"] = snap_path
                     _prune_snapshots(snapshots_dir, max_snapshots)

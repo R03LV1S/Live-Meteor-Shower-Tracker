@@ -1,0 +1,93 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+
+from meteortrack.detection_grid import cell_label, compute_grid
+
+
+def _ev(event_id: str, bbox, video_size=(100, 100)) -> dict:
+    return {
+        "event_id": event_id,
+        "bbox_or_line": bbox,
+        "raw": {"video_size": list(video_size)},
+    }
+
+
+def test_cell_label_format() -> None:
+    assert cell_label(0, 0) == "A1"
+    assert cell_label(1, 2) == "B3"
+    assert cell_label(3, 3) == "D4"
+
+
+def test_midpoint_maps_to_expected_cell() -> None:
+    # Midpoint (35, 25) of a 100x100 frame in a 4x4 grid -> row 1 (B), col 1 (2).
+    g = compute_grid([_ev("e1", [[10, 10], [60, 40]])])
+    assert g["event_cells"]["e1"] == "B2"
+    cell = next(c for c in g["cells"] if c["label"] == "B2")
+    assert cell["count"] == 1
+    assert cell["event_ids"] == ["e1"]
+    assert g["unlocated"] == 0
+
+
+def test_boundaries() -> None:
+    g = compute_grid(
+        [
+            _ev("tl", [[0, 0], [2, 2]]),  # midpoint (1,1) -> A1
+            _ev("br", [[98, 98], [100, 100]]),  # midpoint (99,99) -> D4
+        ]
+    )
+    assert g["event_cells"]["tl"] == "A1"
+    assert g["event_cells"]["br"] == "D4"
+
+
+def test_aggregation_and_unlocated() -> None:
+    g = compute_grid(
+        [
+            _ev("a", [[10, 10], [20, 20]]),
+            _ev("b", [[12, 12], [22, 22]]),  # same cell A1
+            {"event_id": "c", "bbox_or_line": None, "raw": {}},
+            {"event_id": "d", "bbox_or_line": [[1, 1], [5, 5]], "raw": {}},  # no video_size
+        ]
+    )
+    a1 = next(c for c in g["cells"] if c["label"] == "A1")
+    assert a1["count"] == 2
+    assert set(a1["event_ids"]) == {"a", "b"}
+    assert g["unlocated"] == 2
+    assert "c" not in g["event_cells"]
+    assert "d" not in g["event_cells"]
+
+
+def test_non_square_video_and_custom_grid() -> None:
+    # 200x100 frame, midpoint (150, 50) -> fx=0.75, fy=0.5 -> 2x2 grid: row B, col 2.
+    g = compute_grid([_ev("e", [[100, 40], [200, 60]], video_size=(200, 100))], rows=2, cols=2)
+    assert g["event_cells"]["e"] == "B2"
+
+
+def test_snapshot_draws_streak(tmp_path: Path) -> None:
+    import cv2
+
+    from meteortrack.detector.metdet_adapter import _save_snapshot_png
+
+    frames = [np.zeros((100, 100, 3), dtype=np.uint8)]
+    out = tmp_path / "snap.png"
+    assert _save_snapshot_png(frames, out, streak=[[10, 10], [90, 90]]) is not None
+    img = cv2.imread(str(out))
+    assert img is not None
+    # Streak drawn yellow (BGR 0,255,255): find bright yellow pixels.
+    yellow = (img[:, :, 2] > 200) & (img[:, :, 1] > 200) & (img[:, :, 0] < 100)
+    assert int(yellow.sum()) > 0
+
+    # Malformed streak must not break export.
+    out2 = tmp_path / "snap2.png"
+    assert _save_snapshot_png(frames, out2, streak=[[1, 1]]) is not None
+    assert out2.exists()
+
+    # No streak -> still exports plain snapshot.
+    out3 = tmp_path / "snap3.png"
+    assert _save_snapshot_png(frames, out3) is not None
+    img3 = cv2.imread(str(out3))
+    assert img3 is not None
+    yellow3 = (img3[:, :, 2] > 200) & (img3[:, :, 1] > 200) & (img3[:, :, 0] < 100)
+    assert int(yellow3.sum()) == 0

@@ -23,6 +23,13 @@
     #overlayText { font-size:48px; font-weight:700; color:#fff; text-shadow: 0 0 8px #4F8CFF, 0 0 18px #4F8CFF; }
     code { background:#0b1020; padding:2px 6px; border-radius:4px; }
     img.thumb { max-width: 120px; max-height: 68px; border-radius:4px; border:1px solid #33406b; }
+    #gridMap { display:grid; gap:4px; margin-top:8px; }
+    .gridCell { position:relative; border:1px solid #3a4a7a; border-radius:6px; min-height:52px; cursor:pointer; background:#0b1020; transition: background 0.2s; }
+    .gridCell:hover { border-color:#7aa2ff; }
+    .gridCell.active { outline:2px solid #ffd166; }
+    .gridCell .cellLabel { position:absolute; top:2px; left:5px; font-size:10px; color:#7286b8; }
+    .gridCell .cellCount { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:700; color:#fff; }
+    #gridInfo { margin-top:8px; }
     .tabs button { padding:6px 10px; }
     .tabs button.active { outline: 2px solid #7aa2ff; }
     @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
@@ -92,10 +99,16 @@
     </section>
 
     <section class="card" style="grid-column: 1 / -1;">
+      <h2>Detection map <span class="muted" style="font-size:12px;font-weight:400">(where in the frame each streak was seen — click a cell to filter events)</span></h2>
+      <div id="gridMap"></div>
+      <p class="muted" id="gridInfo">Grid: loading...</p>
+    </section>
+
+    <section class="card" style="grid-column: 1 / -1;">
       <h2>Recent events</h2>
       <table>
-        <thead><tr><th>Detected (UTC)</th><th>Video time</th><th>Status</th><th>Confidence</th><th>Frame</th><th>Source</th><th>Snapshot</th><th>Actions</th></tr></thead>
-        <tbody id="eventsBody"><tr><td colspan="8" class="muted">No events yet.</td></tr></tbody>
+        <thead><tr><th>Detected (UTC)</th><th>Video time</th><th>Position</th><th>Status</th><th>Confidence</th><th>Frame</th><th>Source</th><th>Snapshot</th><th>Actions</th></tr></thead>
+        <tbody id="eventsBody"><tr><td colspan="9" class="muted">No events yet.</td></tr></tbody>
       </table>
     </section>
   </main>
@@ -136,24 +149,56 @@
       try { return JSON.parse(t); } catch { return { raw: t }; }
     }
 
-    async function refresh() {
-      const h = await api('/api/health');
-      document.getElementById('health').textContent = 'Health: ' + (h.status || '') + ' | ingest=' + (h.ingest_state || '') + ' | provider=' + ((h.provider||{}).selected || 'n/a') + ' | ' + (h.last_error || '');
-      const s = await api('/api/stream/status');
-      document.getElementById('statusLine').textContent = 'Status: ' + (s.running ? 'running' : 'stopped') + ' | ' + ((s.health||{}).ingest_state || '');
-      const o = await api('/api/overlay/state');
-      document.getElementById('countText').textContent = o.text || 'Meteor#0';
-      document.getElementById('overlayText').textContent = o.text || 'Meteor#0';
-      const ev = await api('/api/events?limit=50');
+    let gridData = { rows: 4, cols: 4, cells: [], event_cells: {}, unlocated: 0 };
+    let gridFilter = null; // active cell label or null
+
+    function renderGrid() {
+      const map = document.getElementById('gridMap');
+      map.innerHTML = '';
+      map.style.gridTemplateColumns = 'repeat(' + gridData.cols + ', 1fr)';
+      const byKey = {};
+      for (const c of (gridData.cells || [])) byKey[c.row + ',' + c.col] = c;
+      for (let r = 0; r < gridData.rows; r++) {
+        for (let c = 0; c < gridData.cols; c++) {
+          const cell = byKey[r + ',' + c] || { count: 0, event_ids: [] };
+          const label = String.fromCharCode(65 + r) + (c + 1);
+          const div = document.createElement('div');
+          div.className = 'gridCell' + (gridFilter === label ? ' active' : '');
+          const intensity = Math.min(0.12 + 0.18 * (cell.count || 0), 0.85);
+          div.style.background = 'rgba(79,140,255,' + intensity.toFixed(2) + ')';
+          const lab = document.createElement('span'); lab.className = 'cellLabel'; lab.textContent = label; div.appendChild(lab);
+          const cnt = document.createElement('span'); cnt.className = 'cellCount'; cnt.textContent = cell.count ? String(cell.count) : ''; div.appendChild(cnt);
+          div.title = label + ': ' + (cell.count || 0) + ' detection(s)';
+          div.onclick = () => { gridFilter = (gridFilter === label ? null : label); renderGrid(); renderEvents(lastEvents); };
+          map.appendChild(div);
+        }
+      }
+      const total = (gridData.cells || []).reduce((a, c) => a + (c.count || 0), 0);
+      document.getElementById('gridInfo').textContent =
+        'Grid: ' + gridData.rows + 'x' + gridData.cols + ' | located: ' + total +
+        ' | no geometry: ' + (gridData.unlocated || 0) +
+        (gridFilter ? ' | filtering cell ' + gridFilter + ' (click again to clear)' : '');
+    }
+
+    let lastEvents = [];
+
+    function renderEvents(items) {
+      lastEvents = items || [];
+      let shown = lastEvents;
+      if (gridFilter) {
+        const cell = (gridData.cells || []).find(c => c.label === gridFilter);
+        const ids = new Set((cell && cell.event_ids) || []);
+        shown = lastEvents.filter(e => ids.has(e.event_id));
+      }
       const body = document.getElementById('eventsBody');
       body.innerHTML = '';
-      const items = ev.items || [];
-      if (!items.length) {
-        body.innerHTML = '<tr><td colspan="8" class="muted">No events yet.</td></tr>';
-      } else {
-        for (const e of items) {
-          const tr = document.createElement('tr');
-          const vals = [e.occurred_at_utc||'', fmtVideoTime(e), e.status||'', (e.confidence??'').toString(), e.frame_index??'', e.source||''];
+      if (!shown.length) {
+        body.innerHTML = '<tr><td colspan="9" class="muted">' + (gridFilter ? 'No events in cell ' + gridFilter + '.' : 'No events yet.') + '</td></tr>';
+        return;
+      }
+      for (const e of shown) {
+        const tr = document.createElement('tr');
+        const vals = [e.occurred_at_utc||'', fmtVideoTime(e), gridData.event_cells[e.event_id] || '-', e.status||'', (e.confidence??'').toString(), e.frame_index??'', e.source||''];
           for (const v of vals) { const td = document.createElement('td'); td.textContent = String(v); tr.appendChild(td); }
           const snapTd = document.createElement('td');
           if (e.snapshot_path) {
@@ -166,8 +211,21 @@
           const rBtn = document.createElement('button'); rBtn.textContent='Reject'; rBtn.className='danger'; rBtn.style.marginLeft='6px'; rBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/reject', {method:'POST'}); refresh(); };
           actionTd.appendChild(cBtn); actionTd.appendChild(rBtn); tr.appendChild(actionTd);
           body.appendChild(tr);
-        }
       }
+    }
+
+    async function refresh() {
+      const h = await api('/api/health');
+      document.getElementById('health').textContent = 'Health: ' + (h.status || '') + ' | ingest=' + (h.ingest_state || '') + ' | provider=' + ((h.provider||{}).selected || 'n/a') + ' | ' + (h.last_error || '');
+      const s = await api('/api/stream/status');
+      document.getElementById('statusLine').textContent = 'Status: ' + (s.running ? 'running' : 'stopped') + ' | ' + ((s.health||{}).ingest_state || '');
+      const o = await api('/api/overlay/state');
+      document.getElementById('countText').textContent = o.text || 'Meteor#0';
+      document.getElementById('overlayText').textContent = o.text || 'Meteor#0';
+      try { gridData = await api('/api/detection_grid'); } catch {}
+      renderGrid();
+      const ev = await api('/api/events?limit=50');
+      renderEvents(ev.items || []);
     }
 
     document.getElementById('startBtn').onclick = async () => {

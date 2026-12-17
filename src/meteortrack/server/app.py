@@ -16,6 +16,7 @@ from meteortrack.contracts import (
     StreamConfig,
     WSEnvelope,
 )
+from meteortrack.detection_grid import compute_grid
 from meteortrack.events.store import EventStore
 from meteortrack.ingest.devices import list_devices
 from meteortrack.ingest.supervisor import StreamSupervisor
@@ -41,8 +42,13 @@ def _safe_snapshot_name(filename: str) -> str:
 
 
 def create_app(
-    *, data_dir: str | Path = "data", snapshots_dir: str | Path = "snapshots", overlay_only: bool = False,
-    store: EventStore | None = None, supervisor: StreamSupervisor | None = None, broadcaster: WSBroadcaster | None = None,
+    *,
+    data_dir: str | Path = "data",
+    snapshots_dir: str | Path = "snapshots",
+    overlay_only: bool = False,
+    store: EventStore | None = None,
+    supervisor: StreamSupervisor | None = None,
+    broadcaster: WSBroadcaster | None = None,
 ) -> FastAPI:
     data_dir = Path(data_dir)
     snapshots_dir = Path(snapshots_dir)
@@ -69,7 +75,12 @@ def create_app(
     try:
         provider = resolve_provider("default")
     except Exception:
-        provider = ProviderStatus(requested="default", selected="CPUExecutionProvider", available=["CPUExecutionProvider"], fallback_reason="provider probe failed")
+        provider = ProviderStatus(
+            requested="default",
+            selected="CPUExecutionProvider",
+            available=["CPUExecutionProvider"],
+            fallback_reason="provider probe failed",
+        )
     app.state.health = HealthStatus(status="ok", ingest_state="STOPPED", provider=provider)
     app.state.loop = None
 
@@ -88,7 +99,9 @@ def create_app(
     def on_state(state: str, payload: dict[str, Any]) -> None:
         h = app.state.health
         if h.ingest_state != state:
-            app.state.health = HealthStatus.model_validate({**h.model_dump(mode="json"), "ingest_state": state})
+            app.state.health = HealthStatus.model_validate(
+                {**h.model_dump(mode="json"), "ingest_state": state}
+            )
         # health broadcast handled by on_health from supervisor; avoid duplicate
 
     if supervisor is None:
@@ -120,9 +133,19 @@ def create_app(
         await ws.accept()
         broadcaster.overlay_clients.add(ws)
         try:
-            await ws.send_json(WSEnvelope(type="hello", payload={"message": "overlay"}).model_dump(mode="json"))
-            await ws.send_json(WSEnvelope(type="counter_state", payload=store.counter.model_dump(mode="json")).model_dump(mode="json"))
-            await ws.send_json(WSEnvelope(type="health", payload=app.state.health.model_dump(mode="json")).model_dump(mode="json"))
+            await ws.send_json(
+                WSEnvelope(type="hello", payload={"message": "overlay"}).model_dump(mode="json")
+            )
+            await ws.send_json(
+                WSEnvelope(
+                    type="counter_state", payload=store.counter.model_dump(mode="json")
+                ).model_dump(mode="json")
+            )
+            await ws.send_json(
+                WSEnvelope(
+                    type="health", payload=app.state.health.model_dump(mode="json")
+                ).model_dump(mode="json")
+            )
             while True:
                 msg = await ws.receive()
                 if msg.get("type") == "websocket.disconnect":
@@ -148,6 +171,13 @@ def create_app(
         items = store.list_events(limit=limit)
         return {"items": [e.model_dump(mode="json") for e in items]}
 
+    @app.get("/api/detection_grid")
+    def detection_grid(rows: int = 4, cols: int = 4) -> dict[str, Any]:
+        rows = max(1, min(rows, 26))
+        cols = max(1, min(cols, 26))
+        items = store.list_events(limit=500)
+        return compute_grid([e.model_dump(mode="json") for e in items], rows=rows, cols=cols)
+
     @app.get("/api/sources/devices")
     def devices() -> dict[str, Any]:
         devs = list_devices()
@@ -168,14 +198,22 @@ def create_app(
     async def stream_start(payload: dict[str, Any]) -> dict[str, Any]:
         config = StreamConfig.model_validate(payload)
         await asyncio.to_thread(supervisor.start, config)
-        app.state.health = HealthStatus.model_validate({**app.state.health.model_dump(mode="json"), "source": redact_url(config.source), "ingest_state": "RESOLVING"})
+        app.state.health = HealthStatus.model_validate(
+            {
+                **app.state.health.model_dump(mode="json"),
+                "source": redact_url(config.source),
+                "ingest_state": "RESOLVING",
+            }
+        )
         _broadcast(WSEnvelope(type="health", payload=app.state.health.model_dump(mode="json")))
         return {"ok": True, "status": supervisor.status()}
 
     @app.post("/api/stream/stop")
     async def stream_stop() -> dict[str, Any]:
         await asyncio.to_thread(supervisor.stop)
-        app.state.health = HealthStatus.model_validate({**app.state.health.model_dump(mode="json"), "ingest_state": "STOPPED"})
+        app.state.health = HealthStatus.model_validate(
+            {**app.state.health.model_dump(mode="json"), "ingest_state": "STOPPED"}
+        )
         _broadcast(WSEnvelope(type="health", payload=app.state.health.model_dump(mode="json")))
         return {"ok": True, "status": supervisor.status()}
 
@@ -215,7 +253,9 @@ def create_app(
     async def counter_reset(payload: dict[str, Any] | None = None) -> dict[str, Any]:
         payload = payload or {}
         base_offset = payload.get("base_offset")
-        c = store.adjust_counter(reset=True, base_offset=int(base_offset) if base_offset is not None else None)
+        c = store.adjust_counter(
+            reset=True, base_offset=int(base_offset) if base_offset is not None else None
+        )
         _broadcast(WSEnvelope(type="counter_state", payload=c.model_dump(mode="json")))
         return c.model_dump(mode="json")
 
@@ -234,9 +274,21 @@ def create_app(
         await ws.accept()
         broadcaster.clients.add(ws)
         try:
-            await ws.send_json(WSEnvelope(type="hello", payload={"message": "Live Meteor Shower Tracker"}).model_dump(mode="json"))
-            await ws.send_json(WSEnvelope(type="counter_state", payload=store.counter.model_dump(mode="json")).model_dump(mode="json"))
-            await ws.send_json(WSEnvelope(type="health", payload=app.state.health.model_dump(mode="json")).model_dump(mode="json"))
+            await ws.send_json(
+                WSEnvelope(
+                    type="hello", payload={"message": "Live Meteor Shower Tracker"}
+                ).model_dump(mode="json")
+            )
+            await ws.send_json(
+                WSEnvelope(
+                    type="counter_state", payload=store.counter.model_dump(mode="json")
+                ).model_dump(mode="json")
+            )
+            await ws.send_json(
+                WSEnvelope(
+                    type="health", payload=app.state.health.model_dump(mode="json")
+                ).model_dump(mode="json")
+            )
             while True:
                 msg = await ws.receive()
                 if msg.get("type") == "websocket.disconnect":
@@ -249,5 +301,17 @@ def create_app(
     return app
 
 
-def create_overlay_only_app(*, data_dir: str | Path = "data", snapshots_dir: str | Path = "snapshots", store: EventStore | None = None, broadcaster: WSBroadcaster | None = None) -> FastAPI:
-    return create_app(data_dir=data_dir, snapshots_dir=snapshots_dir, overlay_only=True, store=store, broadcaster=broadcaster)
+def create_overlay_only_app(
+    *,
+    data_dir: str | Path = "data",
+    snapshots_dir: str | Path = "snapshots",
+    store: EventStore | None = None,
+    broadcaster: WSBroadcaster | None = None,
+) -> FastAPI:
+    return create_app(
+        data_dir=data_dir,
+        snapshots_dir=snapshots_dir,
+        overlay_only=True,
+        store=store,
+        broadcaster=broadcaster,
+    )
