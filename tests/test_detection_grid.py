@@ -93,3 +93,20 @@ def test_snapshot_draws_streak(tmp_path: Path) -> None:
     assert img3 is not None
     yellow3 = (img3[:, :, 2] > 200) & (img3[:, :, 1] > 200) & (img3[:, :, 0] < 100)
     assert int(yellow3.sum()) == 0
+
+
+def test_non_finite_coords_and_sizes_are_unlocated() -> None:
+    nan = float("nan")
+    inf = float("inf")
+    g = compute_grid(
+        [
+            _ev("nan-mid", [[nan, 1], [3, 4]]),  # NaN midpoint
+            _ev("inf-mid", [[inf, 1], [3, 4]]),  # Inf midpoint
+            {"event_id": "nan-size", "bbox_or_line": [[1, 1], [5, 5]], "raw": {"video_size": [nan, 100]}},
+            {"event_id": "inf-size", "bbox_or_line": [[1, 1], [5, 5]], "raw": {"video_size": [100, inf]}},
+            {"event_id": "zero-size", "bbox_or_line": [[1, 1], [5, 5]], "raw": {"video_size": [0, 0]}},
+        ]
+    )
+    assert g["unlocated"] == 5
+    assert g["event_cells"] == {}
+    assert g["cells"] == []  # must not raise on int(NaN)

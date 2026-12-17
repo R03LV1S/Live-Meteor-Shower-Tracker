@@ -152,7 +152,7 @@
       // Position within the source video/stream (mm:ss.mmm), from the detector's record.
       let ms = e.t_ms;
       if ((ms == null) && e.raw && typeof e.raw.video_start_s === 'number') ms = Math.round(e.raw.video_start_s * 1000);
-      if (ms == null) return '-';
+      if (ms == null || !Number.isFinite(ms)) return '-';
       ms = Math.max(0, Math.floor(ms));
       const totalSec = Math.floor(ms / 1000);
       const h = Math.floor(totalSec / 3600);

@@ -240,8 +240,13 @@ def _resolve_with_ytdlp(config: StreamConfig) -> ResolvedStream:
             raise ValueError("invalid cookies_from_browser value")
         ydl_opts["cookiesfrombrowser"] = (browser,)
     if config.cookies_file:
-        cookie_path = Path(config.cookies_file).expanduser().resolve()
-        if not cookie_path.is_file():
+        try:
+            cookie_path = Path(config.cookies_file).expanduser().resolve()
+            exists = cookie_path.is_file()
+        except OSError as e:
+            # Config/FS errors are validation errors, not transient resolver failures.
+            raise ValueError(f"invalid cookies_file path ({type(e).__name__})") from e
+        if not exists:
             raise ValueError(f"cookies_file not found: {cookie_path}")
         ydl_opts["cookiefile"] = str(cookie_path)
 

@@ -33,11 +33,24 @@ _LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
 def _host_of(host_header: str) -> str:
+    """Strictly parse the authority of a Host header; return lowercase host or "" if malformed."""
     h = (host_header or "").strip()
-    if h.startswith("["):  # IPv6 literal, e.g. "[::1]:8765"
+    if not h or "@" in h or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in h):
+        return ""
+    if h.startswith("["):  # bracketed IPv6 literal, e.g. "[::1]:8765"
         end = h.find("]")
-        return h[1:end].lower() if end != -1 else ""
-    return h.split(":")[0].lower()
+        if end == -1:
+            return ""
+        rest = h[end + 1 :]
+        if rest and not (rest.startswith(":") and rest[1:].isdigit()):
+            return ""
+        return h[1:end].lower()
+    if ":" in h:
+        host, _, port = h.rpartition(":")
+        if not port.isdigit() or not host:
+            return ""
+        return host.lower()
+    return h.lower()
 
 
 def _is_local_host(host_header: str) -> bool:
@@ -171,6 +184,10 @@ def create_app(
 
     @app.websocket("/ws/overlay")
     async def ws_overlay(ws: WebSocket) -> None:
+        # HTTP middleware does not cover WebSocket scopes; enforce the same local-only policy.
+        if not _is_local_host(ws.headers.get("host", "")):
+            await ws.close(code=1008)
+            return
         origin = ws.headers.get("origin")
         if origin and not _is_local_origin(origin):
             await ws.close(code=1008)
@@ -316,6 +333,10 @@ def create_app(
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket) -> None:
+        # HTTP middleware does not cover WebSocket scopes; enforce the same local-only policy.
+        if not _is_local_host(ws.headers.get("host", "")):
+            await ws.close(code=1008)
+            return
         origin = ws.headers.get("origin")
         if origin and not _is_local_origin(origin):
             await ws.close(code=1008)

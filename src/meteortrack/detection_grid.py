@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import Any
 
 _ROW_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -25,7 +26,10 @@ def _midpoint(bbox_or_line: Any) -> tuple[float, float] | None:
         x2, y2 = float(p2[0]), float(p2[1])
     except (TypeError, ValueError):
         return None
-    return ((x1 + x2) / 2.0, (y1 + y2) / 2.0)
+    mx, my = (x1 + x2) / 2.0, (y1 + y2) / 2.0
+    if not (math.isfinite(mx) and math.isfinite(my)):
+        return None
+    return (mx, my)
 
 
 def _video_size(event: dict[str, Any]) -> tuple[float, float] | None:
@@ -37,7 +41,7 @@ def _video_size(event: dict[str, Any]) -> tuple[float, float] | None:
         w, h = float(vs[0]), float(vs[1])
     except (TypeError, ValueError):
         return None
-    if w <= 0 or h <= 0:
+    if not (math.isfinite(w) and math.isfinite(h)) or w <= 0 or h <= 0:
         return None
     return (w, h)
 

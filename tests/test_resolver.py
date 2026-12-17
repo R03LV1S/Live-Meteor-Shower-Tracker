@@ -181,3 +181,68 @@ def test_ytdlp_rejects_missing_cookies_file(monkeypatch, tmp_path):
     with pytest.raises(ValueError):
         resolver.resolve_stream(cfg)
     assert "cookiefile" not in captured.get("opts", {})
+
+
+def test_cookies_file_oserror_becomes_value_error(monkeypatch, tmp_path) -> None:
+    captured = {}
+    _mock_ytdlp_only(monkeypatch, captured)
+
+    real_resolve = Path.resolve
+
+    def boom(self, *a, **k):
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(Path, "resolve", boom)
+    cfg = StreamConfig(
+        source_type="platform",
+        source="https://www.youtube.com/watch?v=abc",
+        cookies_file=str(tmp_path / "cookies.txt"),
+    )
+    try:
+        with pytest.raises(ValueError):
+            resolver._resolve_with_ytdlp(cfg)
+    finally:
+        monkeypatch.setattr(Path, "resolve", real_resolve)
+
+
+def test_both_cookie_options_wire_together(monkeypatch, tmp_path) -> None:
+    captured = {}
+    _mock_ytdlp_only(monkeypatch, captured)
+    cookies = tmp_path / "cookies.txt"
+    cookies.write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
+    cfg = StreamConfig(
+        source_type="platform",
+        source="https://www.youtube.com/watch?v=abc",
+        cookies_from_browser="chrome",
+        cookies_file=str(cookies),
+    )
+    resolver.resolve_stream(cfg)
+    assert captured["opts"]["cookiesfrombrowser"] == ("chrome",)
+    assert captured["opts"]["cookiefile"] == str(cookies.resolve())
+
+
+def test_transient_ytdlp_error_still_wrapped(monkeypatch) -> None:
+    """Genuine transient resolver failures keep the RuntimeError wrapping (fallback semantics)."""
+    if "streamlink" in sys.modules:
+        monkeypatch.delitem(sys.modules, "streamlink", raising=False)
+
+    class FlakyYDL:
+        def __init__(self, opts):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def extract_info(self, url, download=False):
+            raise ConnectionError("network reset")
+
+    monkeypatch.setitem(sys.modules, "yt_dlp", types.SimpleNamespace(YoutubeDL=FlakyYDL))
+    monkeypatch.setattr(resolver, "_module_available", lambda name: name == "yt_dlp")
+    monkeypatch.setattr(resolver.shutil, "which", lambda name: None)
+    cfg = StreamConfig(source_type="platform", source="https://www.youtube.com/watch?v=abc")
+    with pytest.raises(RuntimeError) as ei:
+        resolver.resolve_stream(cfg)
+    assert "Could not resolve platform URL" in str(ei.value)

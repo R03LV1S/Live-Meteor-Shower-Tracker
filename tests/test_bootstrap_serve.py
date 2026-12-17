@@ -63,3 +63,19 @@ def test_serve_stops_on_sync_failure(monkeypatch) -> None:
     rc = bs.serve("127.0.0.1", 8765, open_browser=False)
     assert rc == 1
     assert len(calls) == 1  # server never started
+
+
+def test_serve_bad_port_exits_cleanly() -> None:
+    import pytest
+
+    with pytest.raises(SystemExit) as ei:
+        bs.main(["--serve", "--port", "not-a-number"])
+    assert ei.value.code == 2
+
+
+def test_serve_missing_host_value_exits_cleanly() -> None:
+    import pytest
+
+    with pytest.raises(SystemExit) as ei:
+        bs.main(["--serve", "--host"])
+    assert ei.value.code == 2

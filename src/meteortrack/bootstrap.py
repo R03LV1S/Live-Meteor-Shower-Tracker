@@ -3,7 +3,6 @@ from __future__ import annotations
 import platform
 import shutil
 import subprocess
-import sys
 import threading
 import webbrowser
 from dataclasses import dataclass
@@ -74,30 +73,48 @@ def serve(host: str, port: int, *, streams: bool = True, open_browser: bool = Tr
     ensure_ffmpeg()
     url = f"http://{host}:{port}"
     if open_browser:
-        threading.Timer(4.0, lambda: webbrowser.open(url)).start()
+        timer = threading.Timer(4.0, lambda: webbrowser.open(url))
+        timer.daemon = True  # never keep the process alive; server run below is the blocker
+        timer.start()
         print(f"[run]    dashboard opens at {url} in a few seconds; KEEP THIS WINDOW OPEN")
     run_cmd = ["uv", "run", "meteor-track", "--host", host, "--port", str(port)]
     return subprocess.call(run_cmd)
 
 
 def main(argv: list[str] | None = None) -> int:
-    argv = list(sys.argv[1:] if argv is None else argv)
-    if "--serve" in argv:
-        host = "127.0.0.1"
-        port = 8765
-        if "--host" in argv:
-            host = argv[argv.index("--host") + 1]
-        if "--port" in argv:
-            port = int(argv[argv.index("--port") + 1])
-        no_streams = "--no-streams" in argv
-        no_browser = "--no-browser" in argv
-        return serve(host, port, streams=not no_streams, open_browser=not no_browser)
+    import argparse
+
+    parser = argparse.ArgumentParser(prog="meteortrack.bootstrap", description=__doc__)
+    parser.add_argument(
+        "--serve", action="store_true", help="detect, sync deps, and run the server"
+    )
+    parser.add_argument(
+        "--run", action="store_true", help="run the recommended sync command (advice mode)"
+    )
+    parser.add_argument(
+        "--host", default="127.0.0.1", help="bind host for --serve (default: 127.0.0.1)"
+    )
+    parser.add_argument(
+        "--port", type=int, default=8765, help="bind port for --serve (default: 8765)"
+    )
+    parser.add_argument(
+        "--no-streams", action="store_true", help="skip the streams extra during --serve sync"
+    )
+    parser.add_argument(
+        "--no-browser", action="store_true", help="do not auto-open the browser during --serve"
+    )
+    args = parser.parse_args(argv)
+
+    if args.serve:
+        return serve(
+            args.host, args.port, streams=not args.no_streams, open_browser=not args.no_browser
+        )
     choice = detect_extra()
     print(f"Detected: {choice.reason}")
     print("Recommended command:")
     print("  " + " ".join(choice.command))
     print("Optional stream resolvers: add `--extra streams`")
-    if "--run" in argv:
+    if args.run:
         print("Running...")
         return subprocess.call(choice.command)
     return 0
