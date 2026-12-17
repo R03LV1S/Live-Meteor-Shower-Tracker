@@ -144,6 +144,49 @@ def _make_video_wrapper_cls(resolved: dict[str, Any], cfg: StreamConfig):
     )
 
 
+def _ts_to_video_seconds(ts: Any) -> float | None:
+    """MetDetPy frame2ts() emits 'HH:MM:SS.mmm' UTC strings where the clock time
+    equals the position in the video (frame/fps since epoch). Return position in seconds."""
+    if ts is None:
+        return None
+    s = str(ts).strip()
+    if not s:
+        return None
+    try:
+        parts = s.split(":")
+        if len(parts) == 3:
+            h, m, sec = parts
+            return int(h) * 3600 + int(m) * 60 + float(sec)
+        if len(parts) == 2:
+            return int(parts[0]) * 60 + float(parts[1])
+        return float(parts[0])
+    except Exception:
+        return None
+
+
+def _fmt_video_seconds(seconds: float | None) -> str | None:
+    if seconds is None:
+        return None
+    total_ms = int(round(seconds * 1000))
+    h, rem = divmod(total_ms, 3600_000)
+    m, rem = divmod(rem, 60_000)
+    sec, ms = divmod(rem, 1000)
+    if h:
+        return f"{h}:{m:02d}:{sec:02d}.{ms:03d}"
+    return f"{m:02d}:{sec:02d}.{ms:03d}"
+
+
+def _snapshot_name_for(ev: dict[str, Any]) -> str:
+    """Snapshot filename embedding the source-video timestamp (filename-safe chars only)."""
+    t_ms = ev.get("t_ms")
+    if isinstance(t_ms, int) and t_ms >= 0:
+        total_s, ms = divmod(t_ms, 1000)
+        h, rem = divmod(total_s, 3600)
+        m, sec = divmod(rem, 60)
+        return f"t{h:02d}h{m:02d}m{sec:02d}s{ms:03d}ms-{ev['event_id'][:8]}.png"
+    return f"{ev['event_id']}.png"
+
+
 def _mdrecord_to_event(record: Any, *, source: str, dedup_cooldown_s: float) -> dict[str, Any]:
     # record is MetLib.metstruct.SingleMDRecord
     start_frame = getattr(record, "start_frame", None)
@@ -166,10 +209,13 @@ def _mdrecord_to_event(record: Any, *, source: str, dedup_cooldown_s: float) -> 
     )
     bucket = int((start_frame or 0) // max(1, int(dedup_cooldown_s * 25)))
     dedup_key = f"{source}|{bucket}|{cx}|{cy}|{category}"
+    video_start_s = _ts_to_video_seconds(start_time)
+    video_end_s = _ts_to_video_seconds(end_time)
+    t_ms = int(video_start_s * 1000) if video_start_s is not None else None
     event = MeteorEvent(
         event_id=str(uuid.uuid4()),
         occurred_at_utc=utc_now(),
-        t_ms=None,
+        t_ms=t_ms,
         frame_index=int(start_frame) if start_frame is not None else None,
         confidence=confidence,
         bbox_or_line=[pt1, pt2] if pt1 and pt2 else None,
@@ -182,6 +228,10 @@ def _mdrecord_to_event(record: Any, *, source: str, dedup_cooldown_s: float) -> 
         raw={
             "start_time": start_time,
             "end_time": end_time,
+            "video_start_s": video_start_s,
+            "video_end_s": video_end_s,
+            "video_ts": _fmt_video_seconds(video_start_s),
+            "video_ts_end": _fmt_video_seconds(video_end_s),
             "start_frame": start_frame,
             "end_frame": end_frame,
             "video_size": video_size,
@@ -427,7 +477,7 @@ def worker_main(config_dict: dict[str, Any], out_queue: Any, stop_event: Any, re
                     ]
                     if not frames_for_snap and ring:
                         frames_for_snap = [ring[-1][1]]
-                    snap_name = f"{ev['event_id']}.png"
+                    snap_name = _snapshot_name_for(ev)
                     snap_path = _save_snapshot_png(frames_for_snap, snapshots_dir / snap_name)
                     if snap_path:
                         ev["snapshot_path"] = snap_path
@@ -471,7 +521,7 @@ def worker_main(config_dict: dict[str, Any], out_queue: Any, stop_event: Any, re
                 ]
                 if not frames_for_snap and ring:
                     frames_for_snap = [ring[-1][1]]
-                snap_name = f"{ev['event_id']}.png"
+                snap_name = _snapshot_name_for(ev)
                 snap_path = _save_snapshot_png(frames_for_snap, snapshots_dir / snap_name)
                 if snap_path:
                     ev["snapshot_path"] = snap_path

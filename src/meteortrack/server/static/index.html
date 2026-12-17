@@ -94,8 +94,8 @@
     <section class="card" style="grid-column: 1 / -1;">
       <h2>Recent events</h2>
       <table>
-        <thead><tr><th>Time (UTC)</th><th>Status</th><th>Confidence</th><th>Frame</th><th>Source</th><th>Snapshot</th><th>Actions</th></tr></thead>
-        <tbody id="eventsBody"><tr><td colspan="7" class="muted">No events yet.</td></tr></tbody>
+        <thead><tr><th>Detected (UTC)</th><th>Video time</th><th>Status</th><th>Confidence</th><th>Frame</th><th>Source</th><th>Snapshot</th><th>Actions</th></tr></thead>
+        <tbody id="eventsBody"><tr><td colspan="8" class="muted">No events yet.</td></tr></tbody>
       </table>
     </section>
   </main>
@@ -112,6 +112,22 @@
     function applyProfile(p) { if (!p) return; sourceType = p.source_type || sourceType; document.getElementById('source').value = p.source || ''; document.getElementById('provider').value = p.provider || 'default'; document.getElementById('confidence').value = p.confidence_threshold ?? 0.5; syncTabs(); }
     function syncTabs() { document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === sourceType)); }
     document.querySelectorAll('[data-tab]').forEach(btn => btn.addEventListener('click', () => { sourceType = btn.dataset.tab; syncTabs(); const p = loadProfiles()[sourceType]; if (p) applyProfile(p); }));
+
+    function fmtVideoTime(e) {
+      // Position within the source video/stream (mm:ss.mmm), from the detector's record.
+      let ms = e.t_ms;
+      if ((ms == null) && e.raw && typeof e.raw.video_start_s === 'number') ms = Math.round(e.raw.video_start_s * 1000);
+      if (ms == null) return '-';
+      ms = Math.max(0, Math.floor(ms));
+      const totalSec = Math.floor(ms / 1000);
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      const msPart = ms % 1000;
+      const p = (n, w) => String(n).padStart(w || 2, '0');
+      const base = (h > 0 ? h + ':' + p(m) + ':' + p(s) : p(m) + ':' + p(s));
+      return base + '.' + p(msPart, 3);
+    }
 
     async function api(path, opts) {
       const o = opts || {};
@@ -133,11 +149,11 @@
       body.innerHTML = '';
       const items = ev.items || [];
       if (!items.length) {
-        body.innerHTML = '<tr><td colspan="7" class="muted">No events yet.</td></tr>';
+        body.innerHTML = '<tr><td colspan="8" class="muted">No events yet.</td></tr>';
       } else {
         for (const e of items) {
           const tr = document.createElement('tr');
-          const vals = [e.occurred_at_utc||'', e.status||'', (e.confidence??'').toString(), e.frame_index??'', e.source||''];
+          const vals = [e.occurred_at_utc||'', fmtVideoTime(e), e.status||'', (e.confidence??'').toString(), e.frame_index??'', e.source||''];
           for (const v of vals) { const td = document.createElement('td'); td.textContent = String(v); tr.appendChild(td); }
           const snapTd = document.createElement('td');
           if (e.snapshot_path) {
