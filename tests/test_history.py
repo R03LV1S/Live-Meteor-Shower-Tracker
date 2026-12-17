@@ -69,3 +69,46 @@ def test_clear_history(tmp_path: Path) -> None:
     st2 = _store(tmp_path)
     assert st2.list_events() == []
     assert st2.counter.display_count == 0
+
+
+def test_run_folders_snapshot_and_date_clear(tmp_path: Path) -> None:
+    st = _store(tmp_path)
+    rid = st.begin_run()
+    date, _ = st.current_run
+    snap_dir = st.current_snapshots_dir()
+    assert snap_dir == st._history_root / date / rid / "snapshots"
+
+    ev1 = _ev(1)
+    ev1.snapshot_path = str(snap_dir / "a.png")
+    (snap_dir / "a.png").write_bytes(b"1")
+    ev2 = _ev(2)
+    ev2.snapshot_path = str(snap_dir / "b.png")
+    (snap_dir / "b.png").write_bytes(b"2")
+    st.add_event(ev1)
+    st.add_event(ev2)
+
+    run_file = st._history_root / date / rid / "events.jsonl"
+    assert run_file.exists()
+    assert len(st.list_events()) == 2
+
+    # per-event delete removes the record AND its snapshot file
+    c = st.delete_event("e1")
+    assert c is not None and c.display_count == 1
+    assert not (snap_dir / "a.png").exists()
+    assert (snap_dir / "b.png").exists()
+
+    # clear the whole date: removes remaining events/snapshots, prunes run+date dirs
+    c2 = st.clear_date(date)
+    assert c2.display_count == 0
+    assert st.list_events() == []
+    assert not (st._history_root / date).exists()
+
+
+def test_multi_delete_counts(tmp_path: Path) -> None:
+    st = _store(tmp_path)
+    st.add_event(_ev(1))
+    st.add_event(_ev(2))
+    st.add_event(_ev(3))
+    deleted = sum(1 for i in (1, 3) if st.delete_event(f"e{i}") is not None)
+    assert deleted == 2
+    assert st.counter.display_count == 1

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import threading
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -58,9 +59,9 @@ class EventStore:
     cooldown_seconds: float = 2.0
 
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
-    _records: list[dict[str, Any]] = field(default_factory=list, init=False, repr=False)
     _seen_dedup: dict[str, float] = field(default_factory=dict, init=False, repr=False)
     _counter: CounterState = field(default_factory=CounterState, init=False, repr=False)
+    _current_run: tuple[str, str] | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
         self.data_dir = Path(self.data_dir)
@@ -70,8 +71,8 @@ class EventStore:
         self._events_path = self.data_dir / "events.jsonl"
         self._counter_path = self.data_dir / "counter_state.json"
         self._count_txt_path = self.data_dir / "meteor_count.txt"
+        self._history_root = self.data_dir / "history"
         self._load_counter()
-        self._load_records_locked()
 
     @property
     def counter(self) -> CounterState:
@@ -100,12 +101,75 @@ class EventStore:
         with self._lock:
             self.confidence_threshold = float(value)
 
+    # ------------------------------------------------------------------ runs
+
+    def begin_run(self, run_id: str | None = None) -> str:
+        """Start a new history run: history/<UTC-date>/<run-id>/ with its own events + snapshots."""
+        now = datetime.now(UTC)
+        date = now.strftime("%Y-%m-%d")
+        rid = run_id or now.strftime("%Y%m%dT%H%M%SZ")
+        run_dir = self._history_root / date / rid
+        (run_dir / "snapshots").mkdir(parents=True, exist_ok=True)
+        self._current_run = (date, rid)
+        return rid
+
+    @property
+    def current_run(self) -> tuple[str, str] | None:
+        return self._current_run
+
+    def current_snapshots_dir(self) -> Path:
+        if self._current_run:
+            date, rid = self._current_run
+            return self._history_root / date / rid / "snapshots"
+        return self.snapshots_dir
+
+    def _run_event_paths(self) -> list[Path]:
+        if not self._history_root.exists():
+            return []
+        out: list[Path] = []
+        for date_dir in sorted(self._history_root.iterdir()):
+            if not date_dir.is_dir():
+                continue
+            for run_dir in sorted(date_dir.iterdir()):
+                f = run_dir / "events.jsonl"
+                if f.exists():
+                    out.append(f)
+        return out
+
+    def _all_event_paths(self) -> list[Path]:
+        paths = list(self._run_event_paths())
+        if self._events_path.exists():
+            paths.append(self._events_path)
+        return paths
+
+    def _read_target(self, path: Path) -> list[dict[str, Any]]:
+        recs: list[dict[str, Any]] = []
+        try:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                except Exception:
+                    continue
+                if isinstance(rec, dict):
+                    recs.append(rec)
+        except Exception:
+            return []
+        return recs
+
+    def _write_target(self, path: Path, recs: list[dict[str, Any]]) -> None:
+        lines = [json.dumps(r, ensure_ascii=False) for r in recs]
+        _atomic_write_text(path, "".join(ln + "\n" for ln in lines))
+
+    # ---------------------------------------------------------------- events
+
     def _is_duplicate_locked(self, event: MeteorEvent) -> bool:
         key = event.dedup_key
         if not key:
             return False
         now = datetime.now(UTC).timestamp()
-        # prune old
         cutoff = now - max(self.cooldown_seconds * 10, 60.0)
         if len(self._seen_dedup) > 5000:
             self._seen_dedup = {k: v for k, v in self._seen_dedup.items() if v >= cutoff}
@@ -147,18 +211,22 @@ class EventStore:
 
             record = event.model_dump(mode="json")
             record["_decision"] = reason
-            _jsonl_append(self._events_path, record)
-            self._records.append(record)
-            while len(self._records) > self.max_ring:
-                self._records.pop(0)
-                self._rewrite_events_locked()
+            if self._current_run:
+                date, rid = self._current_run
+                target = self._history_root / date / rid / "events.jsonl"
+            else:
+                target = self._events_path
+            _jsonl_append(target, record)
             return event, accepted
 
     def list_events(self, limit: int = 100) -> list[MeteorEvent]:
         with self._lock:
-            items = self._records[-max(0, limit) :]
+            recs: list[dict[str, Any]] = []
+            for path in self._all_event_paths():
+                recs.extend(self._read_target(path))
+            recs.sort(key=lambda r: str(r.get("occurred_at_utc") or ""), reverse=True)
             out: list[MeteorEvent] = []
-            for rec in reversed(items):
+            for rec in recs[: max(0, limit)]:
                 try:
                     clean = {k: v for k, v in rec.items() if k in MeteorEvent.model_fields}
                     out.append(MeteorEvent.model_validate(clean))
@@ -166,90 +234,119 @@ class EventStore:
                     continue
             return out
 
-    def _load_records_locked(self) -> None:
-        self._records = []
-        if not self._events_path.exists():
+    def _delete_snapshot_file(self, rec: dict[str, Any]) -> None:
+        sp = rec.get("snapshot_path")
+        if not sp:
             return
         try:
-            for line in self._events_path.read_text(encoding="utf-8").splitlines():
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    rec = json.loads(line)
-                except Exception:
-                    continue
-                if isinstance(rec, dict):
-                    self._records.append(rec)
+            path = Path(str(sp))
+            if not path.is_absolute():
+                path = self.data_dir / path
+            resolved = path.resolve()
+            for root in (self._history_root.resolve(), self.snapshots_dir.resolve()):
+                if resolved.is_relative_to(root) and resolved.is_file():
+                    resolved.unlink()
+                    return
         except Exception:
-            self._records = []
-
-    def _rewrite_events_locked(self) -> None:
-        lines = [json.dumps(r, ensure_ascii=False) for r in self._records]
-        _atomic_write_text(self._events_path, "".join(ln + "\n" for ln in lines))
+            pass
 
     def delete_event(self, event_id: str) -> CounterState | None:
-        """Remove one event from history. Counted events undo their count."""
+        """Remove one event (and its snapshot). Counted events undo their count."""
         with self._lock:
-            idx = next(
-                (i for i, r in enumerate(self._records) if r.get("event_id") == event_id),
-                None,
-            )
-            if idx is None:
-                return None
-            rec = self._records.pop(idx)
-            if rec.get("status") in ("detected", "confirmed"):
-                self._counter.auto_confirmed_count = max(0, self._counter.auto_confirmed_count - 1)
-            self._rewrite_events_locked()
+            for path in self._all_event_paths():
+                recs = self._read_target(path)
+                kept = [r for r in recs if r.get("event_id") != event_id]
+                if len(kept) == len(recs):
+                    continue
+                rec = next(r for r in recs if r.get("event_id") == event_id)
+                if rec.get("status") in ("detected", "confirmed"):
+                    self._counter.auto_confirmed_count = max(
+                        0, self._counter.auto_confirmed_count - 1
+                    )
+                self._delete_snapshot_file(rec)
+                self._write_target(path, kept)
+                self._persist_counter_locked()
+                return self._counter.model_copy(deep=True)
+        return None
+
+    def clear_date(self, date: str) -> CounterState:
+        """Delete every event (and snapshot) recorded on the given UTC date."""
+        with self._lock:
+            for path in self._all_event_paths():
+                recs = self._read_target(path)
+                kept = [r for r in recs if not str(r.get("occurred_at_utc") or "").startswith(date)]
+                if len(kept) == len(recs):
+                    continue
+                for rec in recs:
+                    if str(rec.get("occurred_at_utc") or "").startswith(date):
+                        if rec.get("status") in ("detected", "confirmed"):
+                            self._counter.auto_confirmed_count = max(
+                                0, self._counter.auto_confirmed_count - 1
+                            )
+                        self._delete_snapshot_file(rec)
+                self._write_target(path, kept)
+                if not kept and path.name == "events.jsonl" and path.parent != self.data_dir:
+                    # run folder emptied: prune it (and the date folder if now empty)
+                    shutil.rmtree(path.parent, ignore_errors=True)
+                    date_dir = path.parent.parent
+                    try:
+                        if date_dir.exists() and not any(date_dir.iterdir()):
+                            date_dir.rmdir()
+                    except Exception:
+                        pass
             self._persist_counter_locked()
             return self._counter.model_copy(deep=True)
 
     def clear_history(self) -> CounterState:
-        """Wipe all event history and reset the auto-count."""
+        """Wipe all event history (runs + legacy) and their snapshots; reset auto-count."""
         with self._lock:
-            self._records = []
-            self._rewrite_events_locked()
+            shutil.rmtree(self._history_root, ignore_errors=True)
+            self._write_target(self._events_path, [])
+            try:
+                for png in self.snapshots_dir.glob("*.png"):
+                    png.unlink()
+            except Exception:
+                pass
             self._counter.auto_confirmed_count = 0
             self._persist_counter_locked()
             return self._counter.model_copy(deep=True)
 
-    def confirm_event(self, event_id: str) -> CounterState | None:
+    def _set_status(self, event_id: str, status: str) -> CounterState | None:
         with self._lock:
-            for rec in self._records:
-                if rec.get("event_id") == event_id:
-                    if rec.get("status") == "confirmed":
+            for path in self._all_event_paths():
+                recs = self._read_target(path)
+                for rec in recs:
+                    if rec.get("event_id") != event_id:
+                        continue
+                    if rec.get("status") == status:
                         return self._counter.model_copy(deep=True)
                     was_counted_auto = (
                         self._counter.counting_mode == "auto_with_undo"
                         and rec.get("status") == "detected"
                     )
-                    rec["status"] = "confirmed"
-                    if self._counter.counting_mode == "confirm_required" and not was_counted_auto:
-                        self._counter.auto_confirmed_count += 1
-                    self._rewrite_events_locked()
+                    rec["status"] = status
+                    if status == "confirmed":
+                        if (
+                            self._counter.counting_mode == "confirm_required"
+                            and not was_counted_auto
+                        ):
+                            self._counter.auto_confirmed_count += 1
+                    elif self._counter.counting_mode == "auto_with_undo" and was_counted_auto:
+                        self._counter.auto_confirmed_count = max(
+                            0, self._counter.auto_confirmed_count - 1
+                        )
+                    self._write_target(path, recs)
                     self._persist_counter_locked()
                     return self._counter.model_copy(deep=True)
         return None
 
+    def confirm_event(self, event_id: str) -> CounterState | None:
+        return self._set_status(event_id, "confirmed")
+
     def reject_event(self, event_id: str) -> CounterState | None:
-        with self._lock:
-            for rec in self._records:
-                if rec.get("event_id") == event_id:
-                    if rec.get("status") == "rejected":
-                        return self._counter.model_copy(deep=True)
-                    # if it was auto-counted, undo
-                    if (
-                        self._counter.counting_mode == "auto_with_undo"
-                        and rec.get("status") == "detected"
-                    ):
-                        self._counter.auto_confirmed_count = max(
-                            0, self._counter.auto_confirmed_count - 1
-                        )
-                    rec["status"] = "rejected"
-                    self._rewrite_events_locked()
-                    self._persist_counter_locked()
-                    return self._counter.model_copy(deep=True)
-        return None
+        return self._set_status(event_id, "rejected")
+
+    # ---------------------------------------------------------------- counter
 
     def adjust_counter(
         self, *, delta: int = 0, base_offset: int | None = None, reset: bool = False

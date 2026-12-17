@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -245,6 +246,27 @@ def create_app(
         _broadcast(WSEnvelope(type="counter_state", payload=c.model_dump(mode="json")))
         return c.model_dump(mode="json")
 
+    @app.delete("/api/history/date/{date}")
+    async def history_clear_date(date: str) -> dict[str, Any]:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+            raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
+        c = store.clear_date(date)
+        _broadcast(WSEnvelope(type="counter_state", payload=c.model_dump(mode="json")))
+        return {"ok": True, "date": date, "counter": c.model_dump(mode="json")}
+
+    @app.post("/api/history/delete")
+    async def history_delete_selected(payload: dict[str, Any]) -> dict[str, Any]:
+        ids = payload.get("ids") or []
+        if not isinstance(ids, list):
+            raise HTTPException(status_code=400, detail="ids must be a list")
+        deleted = 0
+        for event_id in ids[:1000]:
+            if store.delete_event(str(event_id)) is not None:
+                deleted += 1
+        c = store.counter
+        _broadcast(WSEnvelope(type="counter_state", payload=c.model_dump(mode="json")))
+        return {"ok": True, "deleted": deleted, "counter": c.model_dump(mode="json")}
+
     @app.delete("/api/events/{event_id}")
     async def event_delete(event_id: str) -> dict[str, Any]:
         c = store.delete_event(event_id)
@@ -285,17 +307,25 @@ def create_app(
     @app.get("/api/snapshots/{filename}")
     def snapshot(filename: str) -> FileResponse:
         name = _safe_snapshot_name(filename)
-        path = (snapshots_dir / name).resolve()
+        # Legacy flat directory.
         root = snapshots_dir.resolve()
-        if not path.is_relative_to(root):
-            raise HTTPException(status_code=400, detail="invalid filename")
-        if not path.exists():
-            raise HTTPException(status_code=404, detail="not found")
-        return FileResponse(path)
+        path = (root / name).resolve()
+        if path.is_relative_to(root) and path.is_file():
+            return FileResponse(path)
+        # History run folders: history/<date>/<run>/snapshots/<name>
+        hist_root = (Path(app.state.data_dir) / "history").resolve()
+        if hist_root.is_dir():
+            for snaps in hist_root.glob("*/*/snapshots"):
+                cand = (snaps / name).resolve()
+                if cand.is_relative_to(hist_root) and cand.is_file():
+                    return FileResponse(cand)
+        raise HTTPException(status_code=404, detail="not found")
 
     @app.post("/api/stream/start")
     async def stream_start(payload: dict[str, Any]) -> dict[str, Any]:
         config = StreamConfig.model_validate(payload)
+        run_id = store.begin_run()
+        supervisor.snapshots_dir = str(store.current_snapshots_dir())
         await asyncio.to_thread(supervisor.start, config)
         app.state.health = HealthStatus.model_validate(
             {
@@ -305,7 +335,7 @@ def create_app(
             }
         )
         _broadcast(WSEnvelope(type="health", payload=app.state.health.model_dump(mode="json")))
-        return {"ok": True, "status": supervisor.status()}
+        return {"ok": True, "run_id": run_id, "status": supervisor.status()}
 
     @app.post("/api/stream/stop")
     async def stream_stop() -> dict[str, Any]:

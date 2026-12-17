@@ -152,12 +152,13 @@
     <section class="card" style="grid-column: 1 / -1;">
       <h2>Events / history</h2>
       <div class="row" style="margin:4px 0;">
+        <button id="deleteSelectedBtn" class="danger">Delete selected (0)</button>
         <button id="clearHistoryBtn" class="danger">Clear history</button>
-        <span class="muted" style="font-size:12px">Deletes every stored event and resets the auto-count. Use Reject/Delete on individual rows to keep the rest as records.</span>
+        <span class="muted" style="font-size:12px">History is grouped by date (each stream start adds a run folder under the date). Clear a date, selected rows, or everything.</span>
       </div>
       <table>
-        <thead><tr><th>Detected (UTC)</th><th>Video time</th><th>Position</th><th>Status</th><th>Confidence</th><th>Frame</th><th>Source</th><th>Snapshot</th><th>Actions</th></tr></thead>
-        <tbody id="eventsBody"><tr><td colspan="9" class="muted">No events yet.</td></tr></tbody>
+        <thead><tr><th></th><th>Detected (UTC)</th><th>Video time</th><th>Position</th><th>Status</th><th>Confidence</th><th>Frame</th><th>Source</th><th>Snapshot</th><th>Actions</th></tr></thead>
+        <tbody id="eventsBody"><tr><td colspan="10" class="muted">No events yet.</td></tr></tbody>
       </table>
     </section>
   </main>
@@ -339,6 +340,12 @@
     document.getElementById('toggleHotZones').onchange = (ev) => { gridPrefs.hot = ev.target.checked; saveGridPrefs(); renderGrid(); };
 
     let lastEvents = [];
+    const selectedIds = new Set();
+
+    function updateDeleteSelectedLabel() {
+      const b = document.getElementById('deleteSelectedBtn');
+      if (b) b.textContent = 'Delete selected (' + selectedIds.size + ')';
+    }
 
     function renderEvents(items) {
       lastEvents = items || [];
@@ -350,12 +357,52 @@
       }
       const body = document.getElementById('eventsBody');
       body.innerHTML = '';
+      updateDeleteSelectedLabel();
       if (!shown.length) {
-        body.innerHTML = '<tr><td colspan="9" class="muted">' + (gridFilter ? 'No events in cell ' + gridFilter + '.' : 'No events yet.') + '</td></tr>';
+        body.innerHTML = '<tr><td colspan="10" class="muted">' + (gridFilter ? 'No events in cell ' + gridFilter + '.' : 'No events yet.') + '</td></tr>';
         return;
       }
+      const countsByDate = new Map();
       for (const e of shown) {
+        const d = String(e.occurred_at_utc || '').slice(0, 10) || 'unknown';
+        countsByDate.set(d, (countsByDate.get(d) || 0) + 1);
+      }
+      let currentDate = null;
+      for (const e of shown) {
+        const d = String(e.occurred_at_utc || '').slice(0, 10) || 'unknown';
+        if (d !== currentDate) {
+          currentDate = d;
+          const hdr = document.createElement('tr');
+          const htd = document.createElement('td');
+          htd.colSpan = 10;
+          const b = document.createElement('b');
+          b.textContent = d;
+          htd.appendChild(b);
+          htd.appendChild(document.createTextNode('  (' + (countsByDate.get(d) || 0) + ' events) '));
+          const clr = document.createElement('button');
+          clr.className = 'danger';
+          clr.textContent = 'Clear this date';
+          clr.onclick = async () => {
+            if (!confirm('Delete ALL events recorded on ' + d + '?')) return;
+            await api('/api/history/date/' + encodeURIComponent(d), { method: 'DELETE' });
+            selectedIds.clear();
+            refresh();
+          };
+          htd.appendChild(clr);
+          hdr.appendChild(htd);
+          body.appendChild(hdr);
+        }
         const tr = document.createElement('tr');
+        const cbTd = document.createElement('td');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = selectedIds.has(e.event_id);
+        cb.onchange = () => {
+          if (cb.checked) selectedIds.add(e.event_id); else selectedIds.delete(e.event_id);
+          updateDeleteSelectedLabel();
+        };
+        cbTd.appendChild(cb);
+        tr.appendChild(cbTd);
         const vals = [e.occurred_at_utc||'', fmtVideoTime(e), gridData.event_cells[e.event_id] || '-', e.status||'', (e.confidence??'').toString(), e.frame_index??'', e.source||''];
           for (let vi = 0; vi < vals.length; vi++) {
             const td = document.createElement('td');
@@ -372,11 +419,19 @@
           const actionTd = document.createElement('td');
           const cBtn = document.createElement('button'); cBtn.textContent='Confirm'; cBtn.className='secondary'; cBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/confirm', {method:'POST'}); refresh(); };
           const rBtn = document.createElement('button'); rBtn.textContent='Reject'; rBtn.className='danger'; rBtn.style.marginLeft='6px'; rBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/reject', {method:'POST'}); refresh(); };
-          const dBtn = document.createElement('button'); dBtn.textContent='Delete'; dBtn.className='danger'; dBtn.style.marginLeft='6px'; dBtn.onclick = async ()=>{ if (!confirm('Delete this event from history?')) return; await api('/api/events/' + e.event_id, {method:'DELETE'}); refresh(); };
+          const dBtn = document.createElement('button'); dBtn.textContent='Delete'; dBtn.className='danger'; dBtn.style.marginLeft='6px'; dBtn.onclick = async ()=>{ if (!confirm('Delete this event from history?')) return; await api('/api/events/' + e.event_id, {method:'DELETE'}); selectedIds.delete(e.event_id); refresh(); };
           actionTd.appendChild(cBtn); actionTd.appendChild(rBtn); actionTd.appendChild(dBtn); tr.appendChild(actionTd);
           body.appendChild(tr);
       }
     }
+
+    document.getElementById('deleteSelectedBtn').onclick = async () => {
+      if (!selectedIds.size) return;
+      if (!confirm('Delete ' + selectedIds.size + ' selected event(s)?')) return;
+      await api('/api/history/delete', { method: 'POST', body: JSON.stringify({ ids: Array.from(selectedIds) }) });
+      selectedIds.clear();
+      refresh();
+    };
 
     async function refresh() {
       const h = await api('/api/health');
