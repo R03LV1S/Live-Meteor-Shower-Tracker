@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import queue
 import sys
 import time
@@ -156,12 +157,16 @@ def _ts_to_video_seconds(ts: Any) -> float | None:
         parts = s.split(":")
         if len(parts) == 3:
             h, m, sec = parts
-            return int(h) * 3600 + int(m) * 60 + float(sec)
-        if len(parts) == 2:
-            return int(parts[0]) * 60 + float(parts[1])
-        return float(parts[0])
+            value = int(h) * 3600 + int(m) * 60 + float(sec)
+        elif len(parts) == 2:
+            value = int(parts[0]) * 60 + float(parts[1])
+        else:
+            value = float(parts[0])
     except Exception:
         return None
+    if not math.isfinite(value):
+        return None
+    return value
 
 
 def _fmt_video_seconds(seconds: float | None) -> str | None:
@@ -392,6 +397,19 @@ def worker_main(
         merge_func = met_cfg.loader.merge_func
         grayscale = met_cfg.loader.grayscale
 
+        # Recheck frame cache, mirroring upstream detect_video(): the gate/YOLO
+        # recheck stack needs frames pushed via the loader's frame_sink.
+        from MetLib.recheck_cache import RecheckFrameCache
+
+        recheck_cfg = met_cfg.collector.recheck_cfg
+        gate_on = bool(recheck_cfg.gate is not None and recheck_cfg.gate.switch)
+        needs_frame_cache = gate_on or recheck_cfg.yolo_stack_source == "cache"
+        frame_cache = (
+            RecheckFrameCache()
+            if recheck_cfg.switch and recheck_cfg.frame_cache and needs_frame_cache
+            else None
+        )
+
         # Frame ring buffer for snapshots (index -> frame copy)
         ring: deque[tuple[int, np.ndarray]] = deque(maxlen=90)
 
@@ -401,6 +419,11 @@ def worker_main(
                 ring.append((int(index), frame.copy()))
             except Exception:
                 pass
+            if frame_cache is not None:
+                try:
+                    frame_cache.push(index, frame)
+                except Exception:
+                    pass
 
         video_loader = VideoLoaderCls(
             VideoWrapperCls,
@@ -443,14 +466,30 @@ def worker_main(
 
         from MetLib.collector import MeteorCollector
 
-        # Recheck loader: reuse same source is risky; disable recheck stacking loader for live v1 simplicity.
+        # Recheck loader mirrors upstream detect_video(): same source/wrapper,
+        # constructed but NOT started (upstream never starts it; it serves
+        # best-effort window re-reads when the frame cache misses).
+        recheck_loader = None
+        if recheck_cfg.switch:
+            recheck_loader = VideoLoaderCls(
+                VideoWrapperCls,
+                str(resolved["playable_url"]),
+                None,
+                resize_option,
+                hwaccel=met_cfg.loader.hwaccel,
+                grayscale=False,
+                exp_option="real-time",
+                merge_func=merge_func,
+                continue_on_err=True,
+            )
+
         meteor_collector = MeteorCollector(
             met_cfg.collector,
             rt_param,
-            video_loader=None,
+            video_loader=recheck_loader,
             logger=met_logger,
             mask_name=mask_name,
-            frame_cache=None,
+            frame_cache=frame_cache,
             producer_maxsize=getattr(video_loader, "maxsize", 0),
         )
 
