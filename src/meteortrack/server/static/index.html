@@ -100,6 +100,11 @@
 
     <section class="card" style="grid-column: 1 / -1;">
       <h2>Detection map <span class="muted" style="font-size:12px;font-weight:400">(where in the frame each streak was seen — click a cell to filter events)</span></h2>
+      <div class="row" style="margin:4px 0;">
+        <label><input type="checkbox" id="toggleHighlight" checked /> Cell highlighting</label>
+        <label><input type="checkbox" id="toggleHotZones" /> Hot zones (most active cells)</label>
+        <span class="muted" id="hotZoneList"></span>
+      </div>
       <div id="gridMap"></div>
       <p class="muted" id="gridInfo">Grid: loading...</p>
     </section>
@@ -152,20 +157,40 @@
     let gridData = { rows: 6, cols: 6, cells: [], event_cells: {}, unlocated: 0 };
     let gridFilter = null; // active cell label or null
 
+    const gridPrefsKey = 'meteortrack.gridPrefs';
+    let gridPrefs = { highlight: true, hot: false };
+    try { Object.assign(gridPrefs, JSON.parse(localStorage.getItem(gridPrefsKey) || '{}')); } catch {}
+    function saveGridPrefs() { localStorage.setItem(gridPrefsKey, JSON.stringify(gridPrefs)); }
+
+    function heatColor(ratio) {
+      // ratio 0..1 -> blue (cool) through yellow to red (hot)
+      const hue = 220 - 220 * Math.min(Math.max(ratio, 0), 1);
+      const alpha = 0.25 + 0.55 * Math.min(Math.max(ratio, 0), 1);
+      return 'hsla(' + hue.toFixed(0) + ',90%,50%,' + alpha.toFixed(2) + ')';
+    }
+
     function renderGrid() {
       const map = document.getElementById('gridMap');
       map.innerHTML = '';
       map.style.gridTemplateColumns = 'repeat(' + gridData.cols + ', 1fr)';
       const byKey = {};
       for (const c of (gridData.cells || [])) byKey[c.row + ',' + c.col] = c;
+      const cellsWithCounts = (gridData.cells || []).filter(c => (c.count || 0) > 0);
+      const maxCount = cellsWithCounts.length ? Math.max(...cellsWithCounts.map(c => c.count)) : 0;
       for (let r = 0; r < gridData.rows; r++) {
         for (let c = 0; c < gridData.cols; c++) {
           const cell = byKey[r + ',' + c] || { count: 0, event_ids: [] };
           const label = String.fromCharCode(65 + r) + (c + 1);
           const div = document.createElement('div');
           div.className = 'gridCell' + (gridFilter === label ? ' active' : '');
-          const intensity = Math.min(0.12 + 0.18 * (cell.count || 0), 0.85);
-          div.style.background = 'rgba(79,140,255,' + intensity.toFixed(2) + ')';
+          if (!gridPrefs.highlight) {
+            div.style.background = '#0b1020';
+          } else if (gridPrefs.hot && maxCount > 0 && (cell.count || 0) > 0) {
+            div.style.background = heatColor(cell.count / maxCount);
+          } else {
+            const intensity = Math.min(0.12 + 0.18 * (cell.count || 0), 0.85);
+            div.style.background = 'rgba(79,140,255,' + intensity.toFixed(2) + ')';
+          }
           const lab = document.createElement('span'); lab.className = 'cellLabel'; lab.textContent = label; div.appendChild(lab);
           const cnt = document.createElement('span'); cnt.className = 'cellCount'; cnt.textContent = cell.count ? String(cell.count) : ''; div.appendChild(cnt);
           div.title = label + ': ' + (cell.count || 0) + ' detection(s)';
@@ -173,12 +198,25 @@
           map.appendChild(div);
         }
       }
+      // Hot-zone ranking list.
+      const hotList = document.getElementById('hotZoneList');
+      if (gridPrefs.hot && cellsWithCounts.length) {
+        const ranked = cellsWithCounts.slice().sort((a, b) => b.count - a.count).slice(0, 5);
+        hotList.textContent = 'Most active: ' + ranked.map(c => c.label + ' (' + c.count + ')').join(' · ');
+      } else {
+        hotList.textContent = '';
+      }
       const total = (gridData.cells || []).reduce((a, c) => a + (c.count || 0), 0);
       document.getElementById('gridInfo').textContent =
         'Grid: ' + gridData.rows + 'x' + gridData.cols + ' | located: ' + total +
         ' | no geometry: ' + (gridData.unlocated || 0) +
         (gridFilter ? ' | filtering cell ' + gridFilter + ' (click again to clear)' : '');
     }
+
+    document.getElementById('toggleHighlight').checked = !!gridPrefs.highlight;
+    document.getElementById('toggleHotZones').checked = !!gridPrefs.hot;
+    document.getElementById('toggleHighlight').onchange = (ev) => { gridPrefs.highlight = ev.target.checked; saveGridPrefs(); renderGrid(); };
+    document.getElementById('toggleHotZones').onchange = (ev) => { gridPrefs.hot = ev.target.checked; saveGridPrefs(); renderGrid(); };
 
     let lastEvents = [];
 
