@@ -1,7 +1,19 @@
 @echo off
-setlocal
+setlocal EnableDelayedExpansion
 cd /d %~dp0
 title Live Meteor Shower Tracker
+
+rem --- 0) One-time: offer a desktop shortcut ---
+set "LMST_MARKER=%APPDATA%\LiveMeteorShowerTracker\shortcut_prompted.txt"
+if not exist "%LMST_MARKER%" (
+  set /p ADDSHORTCUT="Create a 'Live Meteor Shower Tracker' shortcut on your Desktop? [Y/n] "
+  if /i not "!ADDSHORTCUT!"=="n" (
+    powershell -NoProfile -Command "$ws = New-Object -ComObject WScript.Shell; $sc = $ws.CreateShortcut([Environment]::GetFolderPath('Desktop') + '\Live Meteor Shower Tracker.lnk'); $sc.TargetPath = '%~dp0run.bat'; $sc.WorkingDirectory = '%~dp0'; $sc.Save()"
+    echo Shortcut created on your Desktop.
+  )
+  mkdir "%APPDATA%\LiveMeteorShowerTracker" 2>nul
+  echo done> "%LMST_MARKER%"
+)
 
 rem --- 1) Ensure uv is installed (official installer, non-interactive) ---
 where uv >nul 2>nul

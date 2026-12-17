@@ -4,7 +4,6 @@ import json
 import os
 import re
 import threading
-from collections import deque
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -53,13 +52,13 @@ def _jsonl_append(path: Path, obj: dict[str, Any]) -> None:
 class EventStore:
     data_dir: Path
     snapshots_dir: Path
-    max_ring: int = 1000
+    max_ring: int = 5000
     max_snapshots: int = 500
     confidence_threshold: float = 0.5
     cooldown_seconds: float = 2.0
 
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
-    _events: deque[MeteorEvent] = field(default_factory=deque, init=False, repr=False)
+    _records: list[dict[str, Any]] = field(default_factory=list, init=False, repr=False)
     _seen_dedup: dict[str, float] = field(default_factory=dict, init=False, repr=False)
     _counter: CounterState = field(default_factory=CounterState, init=False, repr=False)
 
@@ -72,6 +71,7 @@ class EventStore:
         self._counter_path = self.data_dir / "counter_state.json"
         self._count_txt_path = self.data_dir / "meteor_count.txt"
         self._load_counter()
+        self._load_records_locked()
 
     @property
     def counter(self) -> CounterState:
@@ -148,44 +148,105 @@ class EventStore:
             record = event.model_dump(mode="json")
             record["_decision"] = reason
             _jsonl_append(self._events_path, record)
-            self._events.append(event)
-            while len(self._events) > self.max_ring:
-                self._events.popleft()
+            self._records.append(record)
+            while len(self._records) > self.max_ring:
+                self._records.pop(0)
+                self._rewrite_events_locked()
             return event, accepted
 
     def list_events(self, limit: int = 100) -> list[MeteorEvent]:
         with self._lock:
-            items = list(self._events)[-max(0, limit) :]
-            return [e.model_copy(deep=True) for e in reversed(items)]
+            items = self._records[-max(0, limit) :]
+            out: list[MeteorEvent] = []
+            for rec in reversed(items):
+                try:
+                    clean = {k: v for k, v in rec.items() if k in MeteorEvent.model_fields}
+                    out.append(MeteorEvent.model_validate(clean))
+                except Exception:
+                    continue
+            return out
+
+    def _load_records_locked(self) -> None:
+        self._records = []
+        if not self._events_path.exists():
+            return
+        try:
+            for line in self._events_path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                except Exception:
+                    continue
+                if isinstance(rec, dict):
+                    self._records.append(rec)
+        except Exception:
+            self._records = []
+
+    def _rewrite_events_locked(self) -> None:
+        lines = [json.dumps(r, ensure_ascii=False) for r in self._records]
+        _atomic_write_text(self._events_path, "".join(ln + "\n" for ln in lines))
+
+    def delete_event(self, event_id: str) -> CounterState | None:
+        """Remove one event from history. Counted events undo their count."""
+        with self._lock:
+            idx = next(
+                (i for i, r in enumerate(self._records) if r.get("event_id") == event_id),
+                None,
+            )
+            if idx is None:
+                return None
+            rec = self._records.pop(idx)
+            if rec.get("status") in ("detected", "confirmed"):
+                self._counter.auto_confirmed_count = max(0, self._counter.auto_confirmed_count - 1)
+            self._rewrite_events_locked()
+            self._persist_counter_locked()
+            return self._counter.model_copy(deep=True)
+
+    def clear_history(self) -> CounterState:
+        """Wipe all event history and reset the auto-count."""
+        with self._lock:
+            self._records = []
+            self._rewrite_events_locked()
+            self._counter.auto_confirmed_count = 0
+            self._persist_counter_locked()
+            return self._counter.model_copy(deep=True)
 
     def confirm_event(self, event_id: str) -> CounterState | None:
         with self._lock:
-            for e in self._events:
-                if e.event_id == event_id:
-                    if e.status == "confirmed":
+            for rec in self._records:
+                if rec.get("event_id") == event_id:
+                    if rec.get("status") == "confirmed":
                         return self._counter.model_copy(deep=True)
                     was_counted_auto = (
-                        self._counter.counting_mode == "auto_with_undo" and e.status == "detected"
+                        self._counter.counting_mode == "auto_with_undo"
+                        and rec.get("status") == "detected"
                     )
-                    e.status = "confirmed"
+                    rec["status"] = "confirmed"
                     if self._counter.counting_mode == "confirm_required" and not was_counted_auto:
                         self._counter.auto_confirmed_count += 1
+                    self._rewrite_events_locked()
                     self._persist_counter_locked()
                     return self._counter.model_copy(deep=True)
         return None
 
     def reject_event(self, event_id: str) -> CounterState | None:
         with self._lock:
-            for e in self._events:
-                if e.event_id == event_id:
-                    if e.status == "rejected":
+            for rec in self._records:
+                if rec.get("event_id") == event_id:
+                    if rec.get("status") == "rejected":
                         return self._counter.model_copy(deep=True)
                     # if it was auto-counted, undo
-                    if self._counter.counting_mode == "auto_with_undo" and e.status == "detected":
+                    if (
+                        self._counter.counting_mode == "auto_with_undo"
+                        and rec.get("status") == "detected"
+                    ):
                         self._counter.auto_confirmed_count = max(
                             0, self._counter.auto_confirmed_count - 1
                         )
-                    e.status = "rejected"
+                    rec["status"] = "rejected"
+                    self._rewrite_events_locked()
                     self._persist_counter_locked()
                     return self._counter.model_copy(deep=True)
         return None

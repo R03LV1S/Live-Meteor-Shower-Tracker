@@ -43,6 +43,8 @@
     .lb-grid .lbc.hot { border:2px solid #ffd166; background:rgba(255,209,102,0.18); }
     .lb-cap { margin-top:8px; color:#e8eefc; font-size:13px; }
     .lb-close { position:absolute; top:-12px; right:-12px; background:#8b2e2e; z-index:1; }
+    .help { display:inline-block; width:15px; height:15px; line-height:15px; text-align:center; border-radius:50%; background:#33406b; color:#cdd8f6; font-size:10px; font-weight:700; cursor:help; position:relative; vertical-align:middle; }
+    .help:hover::after, .help:focus::after { content: attr(data-tip); position:absolute; left:20px; top:-6px; width:280px; background:#121a33; border:1px solid #3a4a7a; border-radius:6px; padding:8px 10px; font-size:11px; font-weight:400; line-height:1.45; color:#e8eefc; z-index:60; text-align:left; box-shadow:0 4px 14px rgba(0,0,0,0.5); }
     .tabs button { padding:6px 10px; }
     .tabs button.active { outline: 2px solid #7aa2ff; }
     @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
@@ -102,7 +104,7 @@
         </select>
         <label>Confidence</label>
         <input id="confidence" type="number" min="0" max="1" step="0.05" value="0.5" style="width:90px" />
-        <label title="Suppresses false 'meteors' while the camera itself moves (pan/tilt/zoom/shake turn every star into a streak). Keep ON for handheld or PTZ cameras; real meteors are still counted."><input type="checkbox" id="motionGuard" checked /> Motion guard</label>
+        <label><input type="checkbox" id="motionGuard" checked /> Motion guard <span class="help" data-tip="Suppresses false 'meteors' while the CAMERA itself moves (pan/tilt/zoom/shake make every star look like a streak). Real meteors are still counted. Leave ON for handheld or PTZ cameras.">?</span></label>
       </div>
       <div class="row">
         <label title="Fixes YouTube 'Sign in to confirm you're not a bot' errors. Uses your logged-in browser session; cookie values are never logged or saved.">Browser cookies</label>
@@ -124,7 +126,13 @@
       <div class="row">
         <button id="startBtn">Start</button>
         <button id="stopBtn" class="danger">Stop</button>
-        <button id="saveProfile" class="secondary">Save Profile</button>
+      </div>
+      <div class="row">
+        <input id="profileName" placeholder="profile name" style="width:150px" />
+        <select id="profileSelect" style="min-width:150px"></select>
+        <button id="saveProfileBtn" class="secondary">Save</button>
+        <button id="loadProfileBtn" class="secondary">Load</button>
+        <button id="deleteProfileBtn" class="danger">Delete</button>
       </div>
       <p class="muted" id="health">Health: loading...</p>
       <p class="muted" id="statusLine">Status: idle</p>
@@ -142,7 +150,11 @@
     </section>
 
     <section class="card" style="grid-column: 1 / -1;">
-      <h2>Recent events</h2>
+      <h2>Events / history</h2>
+      <div class="row" style="margin:4px 0;">
+        <button id="clearHistoryBtn" class="danger">Clear history</button>
+        <span class="muted" style="font-size:12px">Deletes every stored event and resets the auto-count. Use Reject/Delete on individual rows to keep the rest as records.</span>
+      </div>
       <table>
         <thead><tr><th>Detected (UTC)</th><th>Video time</th><th>Position</th><th>Status</th><th>Confidence</th><th>Frame</th><th>Source</th><th>Snapshot</th><th>Actions</th></tr></thead>
         <tbody id="eventsBody"><tr><td colspan="9" class="muted">No events yet.</td></tr></tbody>
@@ -165,13 +177,46 @@
     document.getElementById('copyOverlay').onclick = async () => { try { await navigator.clipboard.writeText(overlayUrl); } catch {} };
 
     let sourceType = 'file';
-    const profilesKey = 'meteortrack.profiles';
-    function loadProfiles() { try { return JSON.parse(localStorage.getItem(profilesKey) || '{}'); } catch { return {}; } }
-    function saveProfiles(p) { localStorage.setItem(profilesKey, JSON.stringify(p)); }
-    function currentProfile() { return { source_type: sourceType, source: document.getElementById('source').value, provider: document.getElementById('provider').value, confidence_threshold: parseFloat(document.getElementById('confidence').value || '0.5') }; }
-    function applyProfile(p) { if (!p) return; sourceType = p.source_type || sourceType; document.getElementById('source').value = p.source || ''; document.getElementById('provider').value = p.provider || 'default'; document.getElementById('confidence').value = p.confidence_threshold ?? 0.5; syncTabs(); }
+    async function refreshProfiles() {
+      try {
+        const d = await api('/api/profiles');
+        const sel = document.getElementById('profileSelect');
+        const cur = sel.value;
+        sel.innerHTML = '';
+        for (const name of Object.keys(d.profiles || {})) {
+          const o = document.createElement('option');
+          o.value = name;
+          o.textContent = name;
+          sel.appendChild(o);
+        }
+        if (cur && Array.from(sel.options).some((o) => o.value === cur)) sel.value = cur;
+      } catch {}
+    }
+    function currentProfile() {
+      return {
+        source_type: sourceType,
+        source: document.getElementById('source').value,
+        provider: document.getElementById('provider').value,
+        confidence_threshold: parseFloat(document.getElementById('confidence').value || '0.5'),
+        camera_motion_guard: document.getElementById('motionGuard').checked,
+        label: document.getElementById('formatTemplate').value,
+      };
+    }
+    function applyProfile(p) {
+      if (!p) return;
+      sourceType = p.source_type || sourceType;
+      document.getElementById('source').value = p.source || '';
+      document.getElementById('provider').value = p.provider || 'default';
+      document.getElementById('confidence').value = p.confidence_threshold ?? 0.5;
+      document.getElementById('motionGuard').checked = p.camera_motion_guard !== false;
+      if (p.label) {
+        document.getElementById('formatTemplate').value = p.label;
+        updateLabelPreview();
+      }
+      syncTabs();
+    }
     function syncTabs() { document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === sourceType)); }
-    document.querySelectorAll('[data-tab]').forEach(btn => btn.addEventListener('click', () => { sourceType = btn.dataset.tab; syncTabs(); const p = loadProfiles()[sourceType]; if (p) applyProfile(p); }));
+    document.querySelectorAll('[data-tab]').forEach(btn => btn.addEventListener('click', () => { sourceType = btn.dataset.tab; syncTabs(); }));
 
     function fmtVideoTime(e) {
       // Position within the source video/stream (mm:ss.mmm), from the detector's record.
@@ -327,7 +372,8 @@
           const actionTd = document.createElement('td');
           const cBtn = document.createElement('button'); cBtn.textContent='Confirm'; cBtn.className='secondary'; cBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/confirm', {method:'POST'}); refresh(); };
           const rBtn = document.createElement('button'); rBtn.textContent='Reject'; rBtn.className='danger'; rBtn.style.marginLeft='6px'; rBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/reject', {method:'POST'}); refresh(); };
-          actionTd.appendChild(cBtn); actionTd.appendChild(rBtn); tr.appendChild(actionTd);
+          const dBtn = document.createElement('button'); dBtn.textContent='Delete'; dBtn.className='danger'; dBtn.style.marginLeft='6px'; dBtn.onclick = async ()=>{ if (!confirm('Delete this event from history?')) return; await api('/api/events/' + e.event_id, {method:'DELETE'}); refresh(); };
+          actionTd.appendChild(cBtn); actionTd.appendChild(rBtn); actionTd.appendChild(dBtn); tr.appendChild(actionTd);
           body.appendChild(tr);
       }
     }
@@ -342,9 +388,15 @@
       document.getElementById('overlayText').textContent = o.text || 'Meteor#0';
       try { gridData = await api('/api/detection_grid'); } catch {}
       renderGrid();
-      const ev = await api('/api/events?limit=50');
+      const ev = await api('/api/events?limit=200');
       renderEvents(ev.items || []);
     }
+
+    document.getElementById('clearHistoryBtn').onclick = async () => {
+      if (!confirm('Clear ALL event history and reset the auto-count?')) return;
+      await api('/api/history', {method:'DELETE'});
+      refresh();
+    };
 
     document.getElementById('startBtn').onclick = async () => {
       const cb = document.getElementById('cookiesBrowser').value.trim();
@@ -354,7 +406,27 @@
       refresh();
     };
     document.getElementById('stopBtn').onclick = async () => { await api('/api/stream/stop', {method:'POST'}); refresh(); };
-    document.getElementById('saveProfile').onclick = () => { const p = loadProfiles(); p[sourceType] = currentProfile(); saveProfiles(p); };
+    document.getElementById('saveProfileBtn').onclick = async () => {
+      const name = document.getElementById('profileName').value.trim() || document.getElementById('profileSelect').value;
+      if (!name) { alert('Type a profile name first.'); return; }
+      const r = await api('/api/profiles/' + encodeURIComponent(name), { method: 'PUT', body: JSON.stringify(currentProfile()) });
+      if (r && r.detail) { alert(r.detail); return; }
+      await refreshProfiles();
+      document.getElementById('profileSelect').value = name;
+    };
+    document.getElementById('loadProfileBtn').onclick = async () => {
+      const name = document.getElementById('profileSelect').value;
+      if (!name) return;
+      const d = await api('/api/profiles');
+      applyProfile((d.profiles || {})[name]);
+    };
+    document.getElementById('deleteProfileBtn').onclick = async () => {
+      const name = document.getElementById('profileSelect').value;
+      if (!name) return;
+      if (!confirm('Delete profile "' + name + '"?')) return;
+      await api('/api/profiles/' + encodeURIComponent(name), { method: 'DELETE' });
+      await refreshProfiles();
+    };
     document.getElementById('plus1').onclick = async () => { await api('/api/counter/adjust', {method:'POST', body: JSON.stringify({delta:1})}); refresh(); };
     document.getElementById('minus1').onclick = async () => { await api('/api/counter/adjust', {method:'POST', body: JSON.stringify({delta:-1})}); refresh(); };
     document.getElementById('setOffset').onclick = async () => { await api('/api/counter/offset', {method:'POST', body: JSON.stringify({base_offset: parseInt(document.getElementById('baseOffset').value||'0',10)})}); refresh(); };
@@ -373,7 +445,7 @@
       ws.onclose = () => setTimeout(connectWs, 1000);
       ws.onerror = () => { try { ws.close(); } catch {} };
     }
-    const initial = loadProfiles()[sourceType]; if (initial) applyProfile(initial);
+    refreshProfiles();
     refresh(); connectWs(); setInterval(refresh, 5000);
   </script>
 </body>

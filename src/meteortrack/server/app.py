@@ -20,6 +20,7 @@ from meteortrack.detection_grid import compute_grid
 from meteortrack.events.store import EventStore
 from meteortrack.ingest.devices import list_devices
 from meteortrack.ingest.supervisor import StreamSupervisor
+from meteortrack.profiles import delete_profile, load_profiles, save_profile
 from meteortrack.redaction import redact_url
 from meteortrack.runtime.providers import resolve_provider
 from meteortrack.server.broadcaster import WSBroadcaster
@@ -237,6 +238,37 @@ def create_app(
     def events(limit: int = 100) -> dict[str, Any]:
         items = store.list_events(limit=limit)
         return {"items": [e.model_dump(mode="json") for e in items]}
+
+    @app.delete("/api/history")
+    async def history_clear() -> dict[str, Any]:
+        c = store.clear_history()
+        _broadcast(WSEnvelope(type="counter_state", payload=c.model_dump(mode="json")))
+        return c.model_dump(mode="json")
+
+    @app.delete("/api/events/{event_id}")
+    async def event_delete(event_id: str) -> dict[str, Any]:
+        c = store.delete_event(event_id)
+        if c is None:
+            raise HTTPException(status_code=404, detail="event not found")
+        _broadcast(WSEnvelope(type="counter_state", payload=c.model_dump(mode="json")))
+        return c.model_dump(mode="json")
+
+    @app.get("/api/profiles")
+    def profiles_list() -> dict[str, Any]:
+        return {"profiles": load_profiles(app.state.data_dir)}
+
+    @app.put("/api/profiles/{name}")
+    async def profiles_save(name: str, payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            saved = save_profile(app.state.data_dir, name, payload)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        return {"ok": True, "profiles": saved}
+
+    @app.delete("/api/profiles/{name}")
+    def profiles_delete(name: str) -> dict[str, Any]:
+        ok = delete_profile(app.state.data_dir, name)
+        return {"ok": ok, "profiles": load_profiles(app.state.data_dir)}
 
     @app.get("/api/detection_grid")
     def detection_grid(rows: int = 6, cols: int = 6) -> dict[str, Any]:

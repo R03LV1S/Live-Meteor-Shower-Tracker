@@ -2,6 +2,37 @@
 set -eu
 cd "$(dirname "$0")"
 
+# --- 0) One-time: offer a desktop/home shortcut ---
+LMST_MARKER="$HOME/.config/live-meteor-shower-tracker/shortcut_prompted"
+mkdir -p "$(dirname "$LMST_MARKER")" 2>/dev/null || true
+if [ ! -f "$LMST_MARKER" ]; then
+  if [ -t 0 ]; then
+    printf 'Create a "Live Meteor Shower Tracker" desktop shortcut? [Y/n] '
+    read -r ANSWER || ANSWER=""
+    case "$ANSWER" in
+      [nN]*) ;;
+      *)
+        PROJ="$(cd "$(dirname "$0")" && pwd)"
+        if [ "$(uname)" = "Darwin" ] && [ -d "$HOME/Desktop" ]; then
+          CMD="$HOME/Desktop/Live Meteor Shower Tracker.command"
+          printf '#!/usr/bin/env sh\nexec "%s/run.sh" "$@"\n' "$PROJ" > "$CMD"
+          chmod +x "$CMD"
+          echo "Shortcut created: $CMD"
+        elif [ -d "$HOME/Desktop" ]; then
+          DESK="$HOME/Desktop/live-meteor-shower-tracker.desktop"
+          printf '[Desktop Entry]\nType=Application\nName=Live Meteor Shower Tracker\nExec=%s/run.sh\nPath=%s\nTerminal=true\n' "$PROJ" "$PROJ" > "$DESK"
+          chmod +x "$DESK"
+          echo "Shortcut created: $DESK"
+          echo "(On some Linux desktops, right-click the icon and choose 'Allow Launching' once.)"
+        else
+          echo "(No Desktop folder found; skipping shortcut.)"
+        fi
+        ;;
+    esac
+  fi
+  touch "$LMST_MARKER" 2>/dev/null || true
+fi
+
 # --- 1) Ensure uv is installed (official installer, non-interactive) ---
 if ! command -v uv >/dev/null 2>&1; then
   echo "[setup] uv not found. Installing uv..."
