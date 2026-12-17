@@ -149,7 +149,7 @@
       try { return JSON.parse(t); } catch { return { raw: t }; }
     }
 
-    let gridData = { rows: 4, cols: 4, cells: [], event_cells: {}, unlocated: 0 };
+    let gridData = { rows: 6, cols: 6, cells: [], event_cells: {}, unlocated: 0 };
     let gridFilter = null; // active cell label or null
 
     function renderGrid() {

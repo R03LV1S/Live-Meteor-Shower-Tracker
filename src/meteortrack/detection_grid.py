@@ -42,7 +42,7 @@ def _video_size(event: dict[str, Any]) -> tuple[float, float] | None:
     return (w, h)
 
 
-def compute_grid(events: list[dict[str, Any]], *, rows: int = 4, cols: int = 4) -> dict[str, Any]:
+def compute_grid(events: list[dict[str, Any]], *, rows: int = 6, cols: int = 6) -> dict[str, Any]:
     """Map detection events onto a rows x cols screen grid ("bingo" map).
 
     Each event's streak midpoint is normalized by its video size and assigned to a cell.

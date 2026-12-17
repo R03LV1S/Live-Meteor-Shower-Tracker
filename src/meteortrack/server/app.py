@@ -172,7 +172,7 @@ def create_app(
         return {"items": [e.model_dump(mode="json") for e in items]}
 
     @app.get("/api/detection_grid")
-    def detection_grid(rows: int = 4, cols: int = 4) -> dict[str, Any]:
+    def detection_grid(rows: int = 6, cols: int = 6) -> dict[str, Any]:
         rows = max(1, min(rows, 26))
         cols = max(1, min(cols, 26))
         items = store.list_events(limit=500)

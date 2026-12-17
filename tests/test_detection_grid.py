@@ -22,10 +22,10 @@ def test_cell_label_format() -> None:
 
 
 def test_midpoint_maps_to_expected_cell() -> None:
-    # Midpoint (35, 25) of a 100x100 frame in a 4x4 grid -> row 1 (B), col 1 (2).
-    g = compute_grid([_ev("e1", [[10, 10], [60, 40]])])
-    assert g["event_cells"]["e1"] == "B2"
-    cell = next(c for c in g["cells"] if c["label"] == "B2")
+    # Midpoint (35, 25) of a 100x100 frame in a 6x6 grid -> row 1 (B), col 2 (3).
+    g = compute_grid([_ev("e1", [[10, 10], [60, 40]])], rows=6, cols=6)
+    assert g["event_cells"]["e1"] == "B3"
+    cell = next(c for c in g["cells"] if c["label"] == "B3")
     assert cell["count"] == 1
     assert cell["event_ids"] == ["e1"]
     assert g["unlocated"] == 0
@@ -35,18 +35,20 @@ def test_boundaries() -> None:
     g = compute_grid(
         [
             _ev("tl", [[0, 0], [2, 2]]),  # midpoint (1,1) -> A1
-            _ev("br", [[98, 98], [100, 100]]),  # midpoint (99,99) -> D4
-        ]
+            _ev("br", [[98, 98], [100, 100]]),  # midpoint (99,99) -> F6
+        ],
+        rows=6,
+        cols=6,
     )
     assert g["event_cells"]["tl"] == "A1"
-    assert g["event_cells"]["br"] == "D4"
+    assert g["event_cells"]["br"] == "F6"
 
 
 def test_aggregation_and_unlocated() -> None:
     g = compute_grid(
         [
-            _ev("a", [[10, 10], [20, 20]]),
-            _ev("b", [[12, 12], [22, 22]]),  # same cell A1
+            _ev("a", [[10, 10], [16, 16]]),  # midpoint (13,13) -> A1 in 6x6
+            _ev("b", [[12, 12], [18, 18]]),  # midpoint (15,15) -> same cell A1
             {"event_id": "c", "bbox_or_line": None, "raw": {}},
             {"event_id": "d", "bbox_or_line": [[1, 1], [5, 5]], "raw": {}},  # no video_size
         ]
