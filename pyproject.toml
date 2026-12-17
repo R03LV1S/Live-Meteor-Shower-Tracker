@@ -12,7 +12,10 @@ license = { text = "MPL-2.0" }
 authors = [{ name = "Live Meteor Shower Tracker contributors" }]
 dependencies = [
   "numpy>=2.0.0,<2.3.0",
-  "av>=15.0.0",
+  # Cap <19: the av 19.x Windows wheel has broken TLS certificate verification
+  # (all https opens fail instantly with UnknownError; cafile/SSL_CERT_FILE ignored).
+  # 18.1.1 verified working. Re-test https before raising this cap on future upgrades.
+  "av>=15.0.0,<19",
   "dacite>=1.9.0",
   "tqdm>=4.66.0",
   "fastapi>=0.115.0",
