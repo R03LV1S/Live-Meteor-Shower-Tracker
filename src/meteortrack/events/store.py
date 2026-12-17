@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 from collections import deque
 from dataclasses import dataclass, field
@@ -24,12 +25,22 @@ def _atomic_write_text(path: Path, text: str) -> None:
 
 
 def _safe_format_template(template: str) -> str:
-    # Allow only literal text and the documented {count} placeholder.
-    rendered = template.replace("{count}", "0")
+    """Allow only literal text and the {count} placeholder.
+
+    A run of two or more '#' is normalized to {count} (friendlier shorthand:
+    "Geminids Meteor Count: ##" becomes "Geminids Meteor Count: {count}").
+    Spaces, colons, and other literal characters are fine.
+    """
+    t = str(template)
+    if len(t) > 200:
+        raise ValueError("format_template too long (max 200 characters)")
+    t = re.sub(r"#{2,}", "{count}", t)
+    if "{count}" not in t:
+        raise ValueError("format_template must contain {count} (or ## as a shorthand)")
+    rendered = t.replace("{count}", "0")
     if "{" in rendered or "}" in rendered:
         raise ValueError("format_template may only contain literal text and {count}")
-    template.format(count=0)
-    return template
+    return t
 
 
 def _jsonl_append(path: Path, obj: dict[str, Any]) -> None:

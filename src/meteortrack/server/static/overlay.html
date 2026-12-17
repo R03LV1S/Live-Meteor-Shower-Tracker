@@ -21,8 +21,9 @@
   <div id="wrap"><div id="counter">Meteor#0</div></div>
   <script>
     const params = new URLSearchParams(location.search);
-    const prefix = params.get('prefix') ?? 'Meteor#';
-    const suffix = params.get('suffix') ?? '';
+    // Optional URL override, e.g. ?template=Geminids%20Meteor%20Count:%20{count}
+    // Otherwise the server-configured format template (dashboard "Format" field) is used.
+    const templateOverride = params.get('template');
     const color = params.get('color') ?? '#ffffff';
     const glow = params.get('glow') ?? '#4F8CFF';
     const size = parseInt(params.get('size') ?? '48', 10);
@@ -52,22 +53,26 @@
     }
 
     let lastCount = null;
-    function render(count) {
-      el.textContent = `${prefix}${count}${suffix}`;
-      if (animate && lastCount !== null && count > lastCount) {
+    function renderText(text, count) {
+      el.textContent = text;
+      if (animate && lastCount !== null && typeof count === 'number' && count > lastCount) {
         el.classList.remove('pulse');
         void el.offsetWidth;
         el.classList.add('pulse');
         setTimeout(() => el.classList.remove('pulse'), 180);
       }
-      lastCount = count;
+      if (typeof count === 'number') lastCount = count;
+    }
+    function applyTemplate(tpl, count) {
+      renderText(String(tpl ?? 'Meteor#{count}').split('{count}').join(String(count ?? 0)), count);
     }
 
     async function loadInitial() {
       try {
         const r = await fetch('/api/overlay/state');
         const j = await r.json();
-        render(j.count ?? 0);
+        if (templateOverride) applyTemplate(templateOverride, j.count);
+        else renderText(j.text ?? ('Meteor#' + (j.count ?? 0)), j.count);
       } catch {}
     }
 
@@ -78,7 +83,9 @@
         try {
           const msg = JSON.parse(ev.data);
           if (msg.type === 'counter_state' && msg.payload) {
-            render(msg.payload.display_count ?? 0);
+            const count = msg.payload.display_count ?? 0;
+            if (templateOverride) applyTemplate(templateOverride, count);
+            else applyTemplate(msg.payload.format_template, count);
           }
         } catch {}
       };

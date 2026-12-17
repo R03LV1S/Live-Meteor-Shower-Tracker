@@ -331,7 +331,10 @@ def create_app(
         if "counting_mode" in payload:
             store.set_counting_mode(str(payload["counting_mode"]))
         if "format_template" in payload:
-            store.set_format_template(str(payload["format_template"]))
+            try:
+                store.set_format_template(str(payload["format_template"]))
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=str(e)) from e
         c = store.counter
         _broadcast(WSEnvelope(type="counter_state", payload=c.model_dump(mode="json")))
         return c.model_dump(mode="json")
