@@ -24,11 +24,15 @@
     // Optional URL override, e.g. ?template=Geminids%20Meteor%20Count:%20{count}
     // Otherwise the server-configured format template (dashboard "Format" field) is used.
     const templateOverride = params.get('template');
-    const color = params.get('color') ?? '#ffffff';
-    const glow = params.get('glow') ?? '#4F8CFF';
-    const size = parseInt(params.get('size') ?? '48', 10);
-    const align = params.get('align') ?? 'left';
-    const animate = (params.get('animate') ?? '1') !== '0';
+    // URL params override the server-saved style (one-off URLs); server style is the base.
+    const paramOverrides = {};
+    if (params.get('color')) paramOverrides.color = params.get('color');
+    if (params.get('glow')) paramOverrides.glow = params.get('glow');
+    if (params.get('size')) paramOverrides.size = parseInt(params.get('size'), 10);
+    if (params.get('align')) paramOverrides.align = params.get('align');
+    if (params.get('font')) paramOverrides.font = params.get('font');
+    if (params.get('glow_level')) paramOverrides.glow_level = params.get('glow_level');
+    if (params.get('animate') !== null) paramOverrides.animate = params.get('animate') !== '0';
     const testMode = (params.get('test') ?? '') === '1';
     const el = document.getElementById('counter');
     const wrap = document.getElementById('wrap');
@@ -45,17 +49,30 @@
       el.style.fontSize = '64px';
       el.style.whiteSpace = 'normal';
     }
-    if (!testMode) {
-      el.style.color = color;
-      el.style.fontSize = (Number.isFinite(size) ? size : 48) + 'px';
-      el.style.textShadow = `0 0 8px ${glow}, 0 0 18px ${glow}, 0 2px 4px rgba(0,0,0,0.6)`;
-      wrap.style.justifyContent = align === 'center' ? 'center' : (align === 'right' ? 'flex-end' : 'flex-start');
+    let animateEnabled = true;
+    function glowShadow(glow, level) {
+      const g = glow || '#4F8CFF';
+      if (level === 'small') return `0 0 6px ${g}`;
+      if (level === 'heavy') {
+        return `0 0 10px ${g}, 0 0 24px ${g}, 0 0 48px ${g}, 0 2px 6px rgba(0,0,0,0.85)`;
+      }
+      return `0 0 8px ${g}, 0 0 18px ${g}, 0 2px 4px rgba(0,0,0,0.6)`;
+    }
+    function applyStyle(s) {
+      if (!s || testMode) return;
+      el.style.fontFamily = s.font || 'Arial';
+      el.style.color = s.color || '#ffffff';
+      el.style.fontSize = (Number.isFinite(s.size) ? s.size : 48) + 'px';
+      el.style.textShadow = glowShadow(s.glow || '#4F8CFF', s.glow_level || 'medium');
+      wrap.style.justifyContent =
+        s.align === 'center' ? 'center' : (s.align === 'right' ? 'flex-end' : 'flex-start');
+      animateEnabled = s.animate !== false;
     }
 
     let lastCount = null;
     function renderText(text, count) {
       el.textContent = text;
-      if (animate && lastCount !== null && typeof count === 'number' && count > lastCount) {
+      if (animateEnabled && lastCount !== null && typeof count === 'number' && count > lastCount) {
         el.classList.remove('pulse');
         void el.offsetWidth;
         el.classList.add('pulse');
@@ -68,6 +85,10 @@
     }
 
     async function loadInitial() {
+      try {
+        const sr = await fetch('/api/overlay/style');
+        applyStyle(Object.assign(await sr.json(), paramOverrides));
+      } catch {}
       try {
         const r = await fetch('/api/overlay/state');
         const j = await r.json();
@@ -86,6 +107,8 @@
             const count = msg.payload.display_count ?? 0;
             if (templateOverride) applyTemplate(templateOverride, count);
             else applyTemplate(msg.payload.format_template, count);
+          } else if (msg.type === 'overlay_style' && msg.payload) {
+            applyStyle(Object.assign(msg.payload, paramOverrides));
           }
         } catch {}
       };

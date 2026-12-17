@@ -139,6 +139,39 @@
     </section>
 
     <section class="card" style="grid-column: 1 / -1;">
+      <h2>Overlay style</h2>
+      <div class="row">
+        <label>Font</label>
+        <select id="ovFont"></select>
+        <input id="ovFontCustom" placeholder="or type any installed font" style="width:190px" />
+        <label title="Click to open your system color wheel">Text</label>
+        <input type="color" id="ovColor" value="#ffffff" style="width:44px;height:34px;padding:2px" />
+        <label title="Click to open your system color wheel">Glow</label>
+        <input type="color" id="ovGlow" value="#4f8cff" style="width:44px;height:34px;padding:2px" />
+        <label title="Glow effect strength">Effect</label>
+        <select id="ovGlowLevel">
+          <option value="small">small</option>
+          <option value="medium" selected>medium</option>
+          <option value="heavy">heavy</option>
+        </select>
+        <label>Size</label>
+        <input id="ovSize" type="number" min="8" max="400" value="48" style="width:80px" />
+        <label>Align</label>
+        <select id="ovAlign">
+          <option value="left">left</option>
+          <option value="center">center</option>
+          <option value="right">right</option>
+        </select>
+        <label><input type="checkbox" id="ovAnimate" checked /> Animate</label>
+        <button id="saveStyleBtn" class="secondary">Save style</button>
+      </div>
+      <div class="muted" style="font-size:12px">
+        Color boxes open your system color wheel on click. Saving updates the OBS overlay live (no restart).
+        URL params still override: <code>?color=&amp;glow=&amp;glow_level=&amp;font=&amp;size=&amp;align=</code>
+      </div>
+    </section>
+
+    <section class="card" style="grid-column: 1 / -1;">
       <h2>Detection map <span class="muted" style="font-size:12px;font-weight:400">(where in the frame each streak was seen — click a cell to filter events)</span></h2>
       <div class="row" style="margin:4px 0;">
         <label><input type="checkbox" id="toggleHighlight" checked /> Cell highlighting</label>
@@ -452,6 +485,67 @@
       await api('/api/history', {method:'DELETE'});
       refresh();
     };
+
+    // ---- Overlay style ----
+    const OV_FONTS = ["Arial","Helvetica","Verdana","Trebuchet MS","Segoe UI","system-ui","Georgia","Times New Roman","Courier New","Impact"];
+    const ovFontSel = document.getElementById('ovFont');
+    for (const f of OV_FONTS) {
+      const o = document.createElement('option');
+      o.value = f; o.textContent = f;
+      ovFontSel.appendChild(o);
+    }
+    function ovGlowShadow(glow, level) {
+      const g = glow || '#4F8CFF';
+      if (level === 'small') return '0 0 6px ' + g;
+      if (level === 'heavy') return '0 0 10px ' + g + ', 0 0 24px ' + g + ', 0 0 48px ' + g + ', 0 2px 6px rgba(0,0,0,0.85)';
+      return '0 0 8px ' + g + ', 0 0 18px ' + g + ', 0 2px 4px rgba(0,0,0,0.6)';
+    }
+    function currentOverlayStyle() {
+      return {
+        font: document.getElementById('ovFontCustom').value.trim() || ovFontSel.value,
+        color: document.getElementById('ovColor').value,
+        glow: document.getElementById('ovGlow').value,
+        glow_level: document.getElementById('ovGlowLevel').value,
+        size: parseInt(document.getElementById('ovSize').value || '48', 10),
+        align: document.getElementById('ovAlign').value,
+        animate: document.getElementById('ovAnimate').checked,
+      };
+    }
+    function applyPreviewStyle() {
+      const s = currentOverlayStyle();
+      const t = document.getElementById('overlayText');
+      t.style.fontFamily = s.font;
+      t.style.color = s.color;
+      t.style.fontSize = (Number.isFinite(s.size) ? s.size : 48) + 'px';
+      t.style.textShadow = ovGlowShadow(s.glow, s.glow_level);
+      const prev = document.getElementById('overlayPreview');
+      prev.style.justifyContent = s.align === 'center' ? 'center' : (s.align === 'right' ? 'flex-end' : 'flex-start');
+      prev.style.display = 'flex';
+    }
+    async function loadOverlayStyle() {
+      try {
+        const s = await api('/api/overlay/style');
+        if (!s || s.detail) return;
+        if (OV_FONTS.includes(s.font)) { ovFontSel.value = s.font; document.getElementById('ovFontCustom').value = ''; }
+        else { document.getElementById('ovFontCustom').value = s.font; }
+        document.getElementById('ovColor').value = s.color;
+        document.getElementById('ovGlow').value = s.glow;
+        document.getElementById('ovGlowLevel').value = s.glow_level;
+        document.getElementById('ovSize').value = s.size;
+        document.getElementById('ovAlign').value = s.align;
+        document.getElementById('ovAnimate').checked = !!s.animate;
+        applyPreviewStyle();
+      } catch {}
+    }
+    document.getElementById('saveStyleBtn').onclick = async () => {
+      const r = await api('/api/overlay/style', {method:'PUT', body: JSON.stringify(currentOverlayStyle())});
+      if (r && r.detail) { alert(r.detail); return; }
+    };
+    for (const id of ['ovFont','ovFontCustom','ovColor','ovGlow','ovGlowLevel','ovSize','ovAlign','ovAnimate']) {
+      document.getElementById(id).addEventListener('input', applyPreviewStyle);
+      document.getElementById(id).addEventListener('change', applyPreviewStyle);
+    }
+    loadOverlayStyle();
 
     document.getElementById('startBtn').onclick = async () => {
       const cb = document.getElementById('cookiesBrowser').value.trim();

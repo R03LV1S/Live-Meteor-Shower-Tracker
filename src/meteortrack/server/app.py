@@ -21,6 +21,7 @@ from meteortrack.detection_grid import compute_grid
 from meteortrack.events.store import EventStore
 from meteortrack.ingest.devices import list_devices
 from meteortrack.ingest.supervisor import StreamSupervisor
+from meteortrack.overlay_style import load_style, save_style
 from meteortrack.profiles import delete_profile, load_profiles, save_profile
 from meteortrack.redaction import redact_url
 from meteortrack.runtime.providers import resolve_provider
@@ -188,6 +189,19 @@ def create_app(
     @app.get("/api/overlay/state")
     def overlay_state() -> dict[str, Any]:
         return store.get_overlay_state()
+
+    @app.get("/api/overlay/style")
+    def overlay_style_get() -> dict[str, Any]:
+        return load_style(app.state.data_dir)
+
+    @app.put("/api/overlay/style")
+    async def overlay_style_put(payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            style = save_style(app.state.data_dir, payload)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        _broadcast(WSEnvelope(type="overlay_style", payload=style))
+        return style
 
     @app.websocket("/ws/overlay")
     async def ws_overlay(ws: WebSocket) -> None:
