@@ -39,6 +39,10 @@ class StreamConfig(StrictModel):
     # Processing
     confidence_threshold: float = 0.5
     cooldown_seconds: float = 2.0
+    # Camera motion guard: suppresses false "meteors" while the camera itself
+    # moves (pan/tilt/zoom/shake turn every star into an apparent streak).
+    camera_motion_guard: bool = True
+    camera_motion_shift_px: float = 6.0
 
 
 class ResolvedStream(StrictModel):

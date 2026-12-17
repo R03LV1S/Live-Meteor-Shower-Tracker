@@ -192,6 +192,95 @@ def _snapshot_name_for(ev: dict[str, Any]) -> str:
     return f"{ev['event_id']}.png"
 
 
+class _CameraMotionGuard:
+    """Suppress detections during global camera motion (pan/tilt/zoom/shake).
+
+    When the camera moves, every star/light in the frame becomes an apparent
+    streak that passes geometric candidate checks. We detect whole-frame
+    translation with phase correlation on downscaled grayscale frames and
+    suppress detections whose frame window overlaps a motion period, plus a
+    settling tail (the detector's dynamic background is still readjusting).
+    A real meteor changes <1% of pixels and does NOT trip this guard.
+    """
+
+    def __init__(
+        self,
+        *,
+        enabled: bool = True,
+        shift_px: float = 6.0,
+        response_floor: float = 0.08,
+        recent_hits: int = 2,
+        recent_window: int = 5,
+        tail_seconds: float = 2.0,
+        fps: float = 25.0,
+        stride: int = 1,
+        small_size: tuple[int, int] = (160, 90),
+    ) -> None:
+        self.enabled = enabled
+        self.shift_px = float(shift_px)
+        self.response_floor = float(response_floor)
+        self.recent_hits = recent_hits
+        self.tail_frames = max(1, int(tail_seconds * max(float(fps), 1.0)))
+        self.stride = max(1, int(stride))
+        self.small_size = small_size
+        self._prev: np.ndarray | None = None
+        self._recent: deque[bool] = deque(maxlen=recent_window)
+        self._tail_until = -1
+        self.windows: deque[tuple[int, int]] = deque(maxlen=256)
+
+    def update(self, frame: np.ndarray, frame_index: int) -> bool:
+        """Feed one runtime frame; return True if this frame is motion-suppressed."""
+        if not self.enabled or frame is None:
+            return False
+        try:
+            gray = frame
+            if gray.ndim == 3:
+                gray = cv2.cvtColor(gray, cv2.COLOR_BGR2GRAY)
+            small = cv2.resize(gray, self.small_size, interpolation=cv2.INTER_AREA).astype(
+                np.float32
+            )
+        except Exception:
+            return False
+        moving = False
+        if self._prev is not None:
+            try:
+                (dx, dy), response = cv2.phaseCorrelate(self._prev, small)
+                h, w = gray.shape[:2]
+                scale_x = w / self.small_size[0]
+                scale_y = h / self.small_size[1]
+                shift = math.hypot(dx * scale_x, dy * scale_y)
+                moving = shift > self.shift_px or response < self.response_floor
+            except Exception:
+                moving = False
+        self._prev = small
+        self._recent.append(moving)
+        if sum(self._recent) >= self.recent_hits:
+            self._tail_until = max(self._tail_until, frame_index + self.tail_frames)
+        suppressed = frame_index <= self._tail_until
+        if suppressed:
+            # Merge with the previous window when frames are adjacent in
+            # processing order (the loop advances by `stride` per iteration).
+            if self.windows and self.windows[-1][1] >= frame_index - self.stride - 1:
+                s, _ = self.windows[-1]
+                self.windows[-1] = (s, frame_index)
+            else:
+                self.windows.append((frame_index, frame_index))
+        return suppressed
+
+    def overlaps_suppression(self, start: int | None, end: int | None) -> bool:
+        """True if a detection's frame window [start, end] overlaps motion suppression."""
+        if not self.enabled or not self.windows:
+            return False
+        if start is None and end is None:
+            return False
+        s = start if start is not None else end
+        e = end if end is not None else start
+        for ws, we in self.windows:
+            if s <= we and e >= ws:
+                return True
+        return False
+
+
 def _record_positive_category(record: Any, positive_cates: set[str]) -> bool:
     """MetDetPy's meteor_list contains ALL finalized records, including recheck
     rejections (category OTHERS) and drops (DROPPED). Only positive categories
@@ -469,6 +558,13 @@ def worker_main(
             positive_category_list=["METEOR", "RED_SPRITE"],
         )
 
+        camera_motion_guard = _CameraMotionGuard(
+            enabled=bool(getattr(cfg, "camera_motion_guard", True)),
+            shift_px=float(getattr(cfg, "camera_motion_shift_px", 6.0)),
+            fps=float(rt_param.fps or 25.0),
+            stride=max(1, int(rt_param.exp_frame)),
+        )
+
         detector = DetectorCls(
             window_sec=met_cfg.detector.window_sec,
             fps=rt_param.eq_fps,
@@ -536,6 +632,7 @@ def worker_main(
             except Exception:
                 pass
 
+            camera_motion_guard.update(x, int(i))
             detector.update(x)
             lines, cates = detector.detect()
             if len(lines) or (
@@ -549,6 +646,11 @@ def worker_main(
                 for rec in met_list[last_emitted:]:
                     if not _record_positive_category(rec, positive_cates):
                         continue  # recheck rejection / drop: not a detection
+                    if camera_motion_guard.overlaps_suppression(
+                        getattr(rec, "start_frame", None), getattr(rec, "end_frame", None)
+                    ):
+                        logger.debug("dropped record overlapping camera-motion window")
+                        continue
                     ev = _mdrecord_to_event(
                         rec,
                         source=str(resolved.get("original_source") or cfg.source),
@@ -598,6 +700,11 @@ def worker_main(
             for rec in met_list[last_emitted:]:
                 if not _record_positive_category(rec, positive_cates):
                     continue  # recheck rejection / drop: not a detection
+                if camera_motion_guard.overlaps_suppression(
+                    getattr(rec, "start_frame", None), getattr(rec, "end_frame", None)
+                ):
+                    logger.debug("dropped record overlapping camera-motion window")
+                    continue
                 ev = _mdrecord_to_event(
                     rec,
                     source=str(resolved.get("original_source") or cfg.source),
