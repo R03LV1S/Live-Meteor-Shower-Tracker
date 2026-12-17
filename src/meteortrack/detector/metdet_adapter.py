@@ -251,9 +251,7 @@ def _stack_frames(frames: list[np.ndarray]) -> np.ndarray | None:
     return stacked
 
 
-def _save_snapshot_png(
-    frames: list[np.ndarray], out_path: Path, streak: Any = None
-) -> str | None:
+def _save_snapshot_png(frames: list[np.ndarray], out_path: Path, streak: Any = None) -> str | None:
     if not frames:
         return None
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -290,7 +288,13 @@ def _prune_snapshots(snapshots_dir: Path, max_count: int) -> None:
             pass
 
 
-def worker_main(config_dict: dict[str, Any], out_queue: Any, stop_event: Any, resolved_dict: dict[str, Any] | None = None, runtime_opts: dict[str, Any] | None = None) -> None:
+def worker_main(
+    config_dict: dict[str, Any],
+    out_queue: Any,
+    stop_event: Any,
+    resolved_dict: dict[str, Any] | None = None,
+    runtime_opts: dict[str, Any] | None = None,
+) -> None:
     """Worker process entrypoint. Must be top-level/picklable for Windows spawn."""
     vendor_root = _ensure_vendor_on_syspath()
 
@@ -327,27 +331,32 @@ def worker_main(config_dict: dict[str, Any], out_queue: Any, stop_event: Any, re
             resolved = resolve_stream(cfg).model_dump(mode="json")
         else:
             resolved = dict(resolved_dict)
-        _qput({
-            "type": "status",
-            "state": "RESOLVED",
-            "resolved": {
-                "original_source": redact_url(resolved.get("original_source")),
-                "resolver_used": resolved.get("resolver_used"),
-                "is_live": resolved.get("is_live"),
-            },
-        })
+        _qput(
+            {
+                "type": "status",
+                "state": "RESOLVED",
+                "resolved": {
+                    "original_source": redact_url(resolved.get("original_source")),
+                    "resolver_used": resolved.get("resolver_used"),
+                    "is_live": resolved.get("is_live"),
+                },
+            }
+        )
 
         # Config
         repo_root = Path(__file__).resolve().parents[3]
         config_path = Path(cfg.config_path)
         if not config_path.is_absolute():
-            if str(config_path).replace('\\','/').startswith('vendor/'):
+            if str(config_path).replace("\\", "/").startswith("vendor/"):
                 config_path = (repo_root / config_path).resolve()
             else:
                 config_path = (vendor_root / config_path).resolve()
         config_path = config_path.resolve()
         # Containment: allow config under repo/vendor root only.
-        if not (str(config_path).startswith(str(vendor_root.resolve())) or str(config_path).startswith(str(repo_root.resolve()))):
+        if not (
+            str(config_path).startswith(str(vendor_root.resolve()))
+            or str(config_path).startswith(str(repo_root.resolve()))
+        ):
             raise ValueError("config_path escapes allowed roots")
         met_cfg = MainDetectCfg.from_json_file(str(config_path))
 
@@ -411,7 +420,7 @@ def worker_main(config_dict: dict[str, Any], out_queue: Any, stop_event: Any, re
         video_loader.start()
 
         DetectorCls = get_detector(met_cfg.detector.name)
-        from MetLib.utils import RuntimeParams
+        from MetLib.metstruct import RuntimeParams
 
         rt_param = RuntimeParams(
             fps=video_loader.fps,
@@ -450,7 +459,10 @@ def worker_main(config_dict: dict[str, Any], out_queue: Any, stop_event: Any, re
         start_frame = video_loader.start_frame
         end_frame = video_loader.end_frame
         last_emitted = 0
-        snapshots_dir = Path((runtime_opts or {}).get("snapshots_dir") or (Path(__file__).resolve().parents[3] / "snapshots"))
+        snapshots_dir = Path(
+            (runtime_opts or {}).get("snapshots_dir")
+            or (Path(__file__).resolve().parents[3] / "snapshots")
+        )
         snapshots_dir.mkdir(parents=True, exist_ok=True)
         max_snapshots = int((runtime_opts or {}).get("max_snapshots", 500))
 
@@ -494,7 +506,9 @@ def worker_main(config_dict: dict[str, Any], out_queue: Any, stop_event: Any, re
                     if not frames_for_snap and ring:
                         frames_for_snap = [ring[-1][1]]
                     snap_name = _snapshot_name_for(ev)
-                    snap_path = _save_snapshot_png(frames_for_snap, snapshots_dir / snap_name, streak=ev.get("bbox_or_line"))
+                    snap_path = _save_snapshot_png(
+                        frames_for_snap, snapshots_dir / snap_name, streak=ev.get("bbox_or_line")
+                    )
                     if snap_path:
                         ev["snapshot_path"] = snap_path
                         _prune_snapshots(snapshots_dir, max_snapshots)
@@ -538,7 +552,9 @@ def worker_main(config_dict: dict[str, Any], out_queue: Any, stop_event: Any, re
                 if not frames_for_snap and ring:
                     frames_for_snap = [ring[-1][1]]
                 snap_name = _snapshot_name_for(ev)
-                snap_path = _save_snapshot_png(frames_for_snap, snapshots_dir / snap_name, streak=ev.get("bbox_or_line"))
+                snap_path = _save_snapshot_png(
+                    frames_for_snap, snapshots_dir / snap_name, streak=ev.get("bbox_or_line")
+                )
                 if snap_path:
                     ev["snapshot_path"] = snap_path
                     _prune_snapshots(snapshots_dir, max_snapshots)
@@ -570,13 +586,25 @@ class DetectorAdapter:
         self._queue: Any = None
         self._stop_event: Any = None
 
-    def start(self, config: StreamConfig, *, resolved_dict: dict[str, Any] | None = None, runtime_opts: dict[str, Any] | None = None) -> None:
+    def start(
+        self,
+        config: StreamConfig,
+        *,
+        resolved_dict: dict[str, Any] | None = None,
+        runtime_opts: dict[str, Any] | None = None,
+    ) -> None:
         self.stop()
         self._queue = self._ctx.Queue(maxsize=500)
         self._stop_event = self._ctx.Event()
         self._proc = self._ctx.Process(
             target=worker_main,
-            args=(config.model_dump(mode="json"), self._queue, self._stop_event, resolved_dict, runtime_opts or {}),
+            args=(
+                config.model_dump(mode="json"),
+                self._queue,
+                self._stop_event,
+                resolved_dict,
+                runtime_opts or {},
+            ),
             daemon=True,
         )
         self._proc.start()
@@ -618,4 +646,3 @@ class DetectorAdapter:
 
     def is_running(self) -> bool:
         return bool(self._proc and self._proc.is_alive())
-

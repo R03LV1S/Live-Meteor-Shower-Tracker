@@ -196,7 +196,9 @@ class HeaderSafePyAVWrapper:
             self.last_error = f"{type(e).__name__}"
             logger.warning("PyAV decode error: %s", type(e).__name__)
             return None
-        arr = frame.to_ndarray(format="bgr24", reformatter=self._bgr_reformatter)
+        # Use the cached VideoReformatter correctly: reformat() takes the frame,
+        # not a "reformatter" kwarg on to_ndarray().
+        arr = self._bgr_reformatter.reformat(frame, format="bgr24").to_ndarray()
         if arr is None:
             return None
         self._last_frame_time_sec = float(frame.time) if frame.time is not None else None
