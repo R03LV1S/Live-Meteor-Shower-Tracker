@@ -116,6 +116,7 @@ The dashboard binds to `127.0.0.1:8765` by default.
 | Page won't open at http://127.0.0.1:8765 | Make sure the terminal window is still open and shows the server started. Try the exact address, including `http://`. |
 | "Port 8765 is already in use" | Another program is using that port. Run with a different one: `uv run meteor-track --port 9000` and open `http://127.0.0.1:9000`. |
 | Platform link won't start (TikTok/YouTube/Twitch/Kick) | First confirm the link plays in your normal browser. TikTok especially blocks bots sometimes. Re-run the app so it picks up the latest `streamlink`/`yt-dlp` (they get platform fixes often): `uv sync --extra directml --extra streams --dev` (or your platform's extras). |
+| YouTube says "Sign in to confirm you're not a bot" | Type your browser's name into **Browser cookies** on the dashboard (e.g. `chrome`, `edge`, `firefox`, `brave`, `opera`, `vivaldi`, `safari` — any browser you're logged into works; the app borrows its session). Cookie values are never logged or saved. Advanced: export a `cookies.txt` (Netscape format) and pass `cookies_file` in the start API payload. |
 | No detections | Point the camera at more open sky, set the **Confidence** number a little lower (e.g. 0.3), and make sure lights/roofs aren't in the frame. |
 | Count keeps going up on trees/roofs | Use **Reject** on the false events, or draw an exclusion mask over the busy area (see mask tooling docs). |
 

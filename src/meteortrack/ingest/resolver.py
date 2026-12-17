@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import shutil
 from pathlib import Path
 from urllib.parse import urlparse
@@ -8,6 +9,10 @@ from urllib.parse import urlparse
 from meteortrack.contracts import ResolvedStream, StreamConfig
 
 logger = logging.getLogger(__name__)
+
+# Conservative charset for browser names passed to yt-dlp (no shell/interp involved,
+# but reject anything unexpected so errors stay clear).
+_BROWSER_NAME_RE = re.compile(r"^[a-z0-9_+-]+$")
 
 _DIRECT_SCHEMES = {"rtsp", "rtsps", "rtmp", "rtmps", "srt", "udp", "tcp", "http", "https", "file"}
 _DIRECT_SUFFIXES = (".m3u8", ".flv", ".mp4", ".mkv", ".avi", ".mov", ".ts", ".webm")
@@ -140,6 +145,8 @@ def _resolve_platform(config: StreamConfig) -> ResolvedStream:
     if shutil.which("yt-dlp") or _module_available("yt_dlp"):
         try:
             return _resolve_with_ytdlp(config)
+        except ValueError:
+            raise  # config validation errors are not retryable resolver failures
         except Exception as e:
             ytdlp_err = e
             logger.info("yt-dlp resolution failed (%s)", type(e).__name__)
@@ -225,6 +232,18 @@ def _resolve_with_ytdlp(config: StreamConfig) -> ResolvedStream:
     # Only pass headers to yt-dlp; do not log them.
     if config.headers:
         ydl_opts["http_headers"] = dict(config.headers)
+    # Optional browser-cookie auth (browser-agnostic; any browser yt-dlp supports).
+    # Cookie values never leave this function; never logged.
+    browser = (config.cookies_from_browser or "").strip().lower()
+    if browser:
+        if not _BROWSER_NAME_RE.match(browser):
+            raise ValueError("invalid cookies_from_browser value")
+        ydl_opts["cookiesfrombrowser"] = (browser,)
+    if config.cookies_file:
+        cookie_path = Path(config.cookies_file).expanduser().resolve()
+        if not cookie_path.is_file():
+            raise ValueError(f"cookies_file not found: {cookie_path}")
+        ydl_opts["cookiefile"] = str(cookie_path)
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:  # type: ignore[arg-type]
         info = ydl.extract_info(config.source, download=False)

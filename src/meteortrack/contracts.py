@@ -30,6 +30,12 @@ class StreamConfig(StrictModel):
     # Network/stream options
     read_timeout_us: int = 15_000_000
     connect_timeout_us: int = 10_000_000
+    # Optional browser-cookie auth for platform resolvers (e.g. YouTube "not a bot" checks).
+    # Browser-agnostic: any browser name yt-dlp supports (chrome, firefox, edge, brave,
+    # chromium, opera, opera_gx, vivaldi, safari, whales, ...), or a Netscape cookies.txt path.
+    # Values are never logged or persisted; passed straight to the resolver in-memory only.
+    cookies_from_browser: str | None = None
+    cookies_file: str | None = None
     # Processing
     confidence_threshold: float = 0.5
     cooldown_seconds: float = 2.0

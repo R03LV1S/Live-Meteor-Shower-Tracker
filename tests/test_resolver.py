@@ -93,3 +93,91 @@ def test_missing_streams_extra_message(monkeypatch):
         resolver.resolve_stream(cfg)
     assert "uv sync --extra" in str(e.value)
     assert "--extra streams" in str(e.value)
+
+
+def _make_ydl_capture(captured):
+    class FakeYDL:
+        def __init__(self, opts):
+            captured["opts"] = opts
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def extract_info(self, url, download=False):
+            return {"url": "https://cdn.example.com/live.m3u8", "is_live": True, "http_headers": {}}
+
+    return FakeYDL
+
+
+def _mock_ytdlp_only(monkeypatch, captured):
+    if "streamlink" in sys.modules:
+        monkeypatch.delitem(sys.modules, "streamlink", raising=False)
+    monkeypatch.setitem(sys.modules, "yt_dlp", types.SimpleNamespace(YoutubeDL=_make_ydl_capture(captured)))
+    monkeypatch.setattr(resolver, "_module_available", lambda name: name == "yt_dlp")
+    monkeypatch.setattr(resolver.shutil, "which", lambda name: None)
+
+
+def test_ytdlp_cookies_from_browser_is_universal(monkeypatch):
+    """Any browser name works (case-insensitive) - not tied to one specific browser."""
+    captured = {}
+    _mock_ytdlp_only(monkeypatch, captured)
+    for browser in ("Brave", "firefox", "Vivaldi", "safari", "opera_gx", "edge"):
+        cfg = StreamConfig(
+            source_type="platform",
+            source="https://www.youtube.com/watch?v=abc",
+            cookies_from_browser=browser,
+        )
+        resolver.resolve_stream(cfg)
+        assert captured["opts"]["cookiesfrombrowser"] == (browser.lower(),)
+        assert "cookiefile" not in captured["opts"]
+
+
+def test_ytdlp_cookies_file_and_default_absent(monkeypatch, tmp_path):
+    captured = {}
+    _mock_ytdlp_only(monkeypatch, captured)
+
+    # Default: no cookie options at all.
+    cfg = StreamConfig(source_type="platform", source="https://www.youtube.com/watch?v=abc")
+    resolver.resolve_stream(cfg)
+    assert "cookiesfrombrowser" not in captured["opts"]
+    assert "cookiefile" not in captured["opts"]
+
+    # cookies.txt path fallback (universal, for browsers that cannot be read directly).
+    cookies = tmp_path / "cookies.txt"
+    cookies.write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
+    cfg2 = StreamConfig(
+        source_type="platform",
+        source="https://www.youtube.com/watch?v=abc",
+        cookies_file=str(cookies),
+    )
+    resolver.resolve_stream(cfg2)
+    assert captured["opts"]["cookiefile"] == str(cookies.resolve())
+
+
+def test_ytdlp_rejects_invalid_browser_name(monkeypatch):
+    captured = {}
+    _mock_ytdlp_only(monkeypatch, captured)
+    cfg = StreamConfig(
+        source_type="platform",
+        source="https://www.youtube.com/watch?v=abc",
+        cookies_from_browser="chrome; rm -rf /",
+    )
+    with pytest.raises(ValueError):
+        resolver.resolve_stream(cfg)
+    assert "cookiesfrombrowser" not in captured.get("opts", {})
+
+
+def test_ytdlp_rejects_missing_cookies_file(monkeypatch, tmp_path):
+    captured = {}
+    _mock_ytdlp_only(monkeypatch, captured)
+    cfg = StreamConfig(
+        source_type="platform",
+        source="https://www.youtube.com/watch?v=abc",
+        cookies_file=str(tmp_path / "does_not_exist.txt"),
+    )
+    with pytest.raises(ValueError):
+        resolver.resolve_stream(cfg)
+    assert "cookiefile" not in captured.get("opts", {})
