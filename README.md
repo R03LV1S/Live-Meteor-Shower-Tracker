@@ -72,13 +72,21 @@ The dashboard binds to `127.0.0.1:8765` by default.
 ### Part 2 — Choose what to watch
 
 5. In the **Source / Control** box, pick a tab and tell the app what to watch:
-   - **Video File:** type the path to a video file on your computer.
-     *Easy trick (Windows):* find the video in File Explorer, hold **Shift**, right-click it, choose **Copy as path**, then paste it into the box.
-   - **Stream / URL:** paste a direct video address (for example an RTSP camera address).
-   - **Platform URL:** paste a YouTube/Twitch/TikTok live link (works if you installed the `streams` extra).
-   - **Local Camera / OBS Virtual Cam:** type the exact name of your camera device.
+
+   | I have… | Use this tab | What to paste |
+   | --- | --- | --- |
+   | A video file (`.mp4`, `.mkv`, …) on my computer | **Video File** | The full file path. *Easy trick (Windows):* in File Explorer hold **Shift**, right-click the file → **Copy as path** → paste. |
+   | A TikTok live share link (`tiktok.com/@…/live/…` or `vm.tiktok.com/…`) | **Platform URL** | The copied share link. TikTok is the most fragile source (anti-bot blocks); if it fails, check the link plays in your browser first. |
+   | A YouTube live link | **Platform URL** | The normal watch link (`youtube.com/watch?v=…` or `youtu.be/…`). |
+   | A Twitch channel/link | **Platform URL** | `https://www.twitch.tv/<channel>` or the live page URL. |
+   | A Kick link | **Platform URL** | The `kick.com/…` URL. |
+   | A camera/stream address (RTSP, RTMP, `.m3u8`, direct `.mp4` URL) | **Stream / URL** | The address exactly as-is. |
+   | A webcam or OBS Virtual Camera | **Local Camera / OBS Virtual Cam** | The exact device name. |
+
+   Platform links (TikTok/YouTube/Twitch/Kick) need the `streams` extra — the one-click launcher installs it automatically.
+
 6. Click **Start**. The status line changes to `running` when it is working.
-   If it says an error, check: Is FFmpeg installed? Is the file path/stream address correct? Is the camera being used by another app?
+   If it says an error, check: Is FFmpeg installed? Is the file path/stream address correct? Is the camera being used by another app? For platform links, the status line also shows which resolver failed.
 
 ### Part 3 — Watch the count
 
@@ -107,6 +115,7 @@ The dashboard binds to `127.0.0.1:8765` by default.
 | Setup takes very long / fails | The first run downloads several hundred MB. If it fails, re-run the script (it resumes), or check your internet connection. |
 | Page won't open at http://127.0.0.1:8765 | Make sure the terminal window is still open and shows the server started. Try the exact address, including `http://`. |
 | "Port 8765 is already in use" | Another program is using that port. Run with a different one: `uv run meteor-track --port 9000` and open `http://127.0.0.1:9000`. |
+| Platform link won't start (TikTok/YouTube/Twitch/Kick) | First confirm the link plays in your normal browser. TikTok especially blocks bots sometimes. Re-run the app so it picks up the latest `streamlink`/`yt-dlp` (they get platform fixes often): `uv sync --extra directml --extra streams --dev` (or your platform's extras). |
 | No detections | Point the camera at more open sky, set the **Confidence** number a little lower (e.g. 0.3), and make sure lights/roofs aren't in the frame. |
 | Count keeps going up on trees/roofs | Use **Reject** on the false events, or draw an exclusion mask over the busy area (see mask tooling docs). |
 
