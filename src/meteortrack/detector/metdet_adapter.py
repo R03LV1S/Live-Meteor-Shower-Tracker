@@ -359,7 +359,11 @@ def _stack_frames(frames: list[np.ndarray]) -> np.ndarray | None:
 
 
 def _save_snapshot_png(
-    frames: list[np.ndarray], out_path: Path, streak: Any = None, video_size: Any = None
+    frames: list[np.ndarray],
+    out_path: Path,
+    streak: Any = None,
+    video_size: Any = None,
+    grid: tuple[int, int] = (6, 6),
 ) -> str | None:
     if not frames:
         return None
@@ -391,6 +395,55 @@ def _save_snapshot_png(
                 pt2 = (pt2[0] * sx, pt2[1] * sy)
             p1 = (int(round(pt1[0])), int(round(pt1[1])))
             p2 = (int(round(pt2[0])), int(round(pt2[1])))
+
+            # Highlight the detection's grid cell in the saved image too, so the
+            # snapshot is self-contained: original frame + cell + label + streak.
+            if (
+                isinstance(video_size, (list, tuple))
+                and len(video_size) == 2
+                and float(video_size[0]) > 0
+                and float(video_size[1]) > 0
+            ):
+                from meteortrack.detection_grid import cell_label
+
+                ih, iw = img.shape[:2]
+                rows, cols = max(1, int(grid[0])), max(1, int(grid[1]))
+                mid = ((streak[0][0] + streak[1][0]) / 2.0, (streak[0][1] + streak[1][1]) / 2.0)
+                fx = min(max(mid[0] / float(video_size[0]), 0.0), 0.999999)
+                fy = min(max(mid[1] / float(video_size[1]), 0.0), 0.999999)
+                col = min(int(fx * cols), cols - 1)
+                row = min(int(fy * rows), rows - 1)
+                cx0 = int(col * iw / cols)
+                cy0 = int(row * ih / rows)
+                cx1 = int((col + 1) * iw / cols)
+                cy1 = int((row + 1) * ih / rows)
+                tint = np.array([0, 209, 255], dtype=np.uint8)  # BGR gold
+                region = img[cy0:cy1, cx0:cx1]
+                if region.size:
+                    img[cy0:cy1, cx0:cx1] = (0.8 * region + 0.2 * tint).astype(np.uint8)
+                cv2.rectangle(img, (cx0, cy0), (cx1, cy1), (0, 209, 255), 2)
+                label = cell_label(row, col)
+                cv2.putText(
+                    img,
+                    label,
+                    (cx0 + 4, cy0 + 18),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.55,
+                    (0, 0, 0),
+                    3,
+                    cv2.LINE_AA,
+                )
+                cv2.putText(
+                    img,
+                    label,
+                    (cx0 + 4, cy0 + 18),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.55,
+                    (255, 255, 255),
+                    1,
+                    cv2.LINE_AA,
+                )
+
             cv2.line(img, p1, p2, (0, 255, 255), 2, cv2.LINE_AA)
             cv2.circle(img, p1, 3, (0, 165, 255), -1)
             cv2.circle(img, p2, 3, (0, 165, 255), -1)
@@ -685,7 +738,10 @@ def worker_main(
                         frames_for_snap = [ring[-1][1]]
                     snap_name = _snapshot_name_for(ev)
                     snap_path = _save_snapshot_png(
-                        frames_for_snap, snapshots_dir / snap_name, streak=ev.get("bbox_or_line"), video_size=(ev.get("raw") or {}).get("video_size")
+                        frames_for_snap,
+                        snapshots_dir / snap_name,
+                        streak=ev.get("bbox_or_line"),
+                        video_size=(ev.get("raw") or {}).get("video_size"),
                     )
                     if snap_path:
                         ev["snapshot_path"] = snap_path
@@ -738,7 +794,10 @@ def worker_main(
                     frames_for_snap = [ring[-1][1]]
                 snap_name = _snapshot_name_for(ev)
                 snap_path = _save_snapshot_png(
-                    frames_for_snap, snapshots_dir / snap_name, streak=ev.get("bbox_or_line"), video_size=(ev.get("raw") or {}).get("video_size")
+                    frames_for_snap,
+                    snapshots_dir / snap_name,
+                    streak=ev.get("bbox_or_line"),
+                    video_size=(ev.get("raw") or {}).get("video_size"),
                 )
                 if snap_path:
                     ev["snapshot_path"] = snap_path

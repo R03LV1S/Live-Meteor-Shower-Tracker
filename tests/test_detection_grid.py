@@ -129,9 +129,39 @@ def test_snapshot_streak_scaled_to_image_space(tmp_path: Path) -> None:
         is not None
     )
     img = cv2.imread(str(out))
-    yellow = (img[:, :, 2] > 200) & (img[:, :, 1] > 200) & (img[:, :, 0] < 100)
+    # pure-yellow line only (G=255); gold cell border has G=209
+    yellow = (img[:, :, 2] > 200) & (img[:, :, 1] > 240) & (img[:, :, 0] < 100)
     assert int(yellow.sum()) > 0  # unscaled coords would clip outside this frame
     ys, xs = np.where(yellow)
     # scaled: (100,100)*(96/1280) = (7.5,7.5) .. (15,15)
     assert 5 <= xs.min() and xs.max() <= 18
     assert 5 <= ys.min() and ys.max() <= 18
+
+
+def test_snapshot_bakes_cell_highlight_into_image(tmp_path: Path) -> None:
+    """Saved snapshot is self-contained: frame + tinted/highlighted cell + streak."""
+    import cv2
+
+    from meteortrack.detector.metdet_adapter import _save_snapshot_png
+
+    frames = [np.zeros((54, 96, 3), dtype=np.uint8)]
+    marked = tmp_path / "marked.png"
+    plain = tmp_path / "plain.png"
+    assert _save_snapshot_png(
+        frames, marked, streak=[[100, 100], [200, 200]], video_size=[1280, 720]
+    ) is not None
+    assert _save_snapshot_png(frames, plain) is not None
+
+    im = cv2.imread(str(marked))
+    ip = cv2.imread(str(plain))
+    # Cell for midpoint (150,150) in 6x6: row 1, col 0 -> x 0..16, y 9..18.
+    # Gold border pixel just inside the cell's top edge.
+    border = im[9, 4]
+    assert border[0] < 80 and border[1] > 150 and border[2] > 180
+    # Tinted interior pixel differs from the plain (black) frame.
+    interior_marked = im[16, 2].astype(int)
+    interior_plain = ip[16, 2].astype(int)
+    assert int(np.abs(interior_marked - interior_plain).sum()) > 10
+    # Streak line still drawn (pure-yellow pixels present, distinct from gold border).
+    yellow = (im[:, :, 2] > 200) & (im[:, :, 1] > 240) & (im[:, :, 0] < 100)
+    assert int(yellow.sum()) > 0
