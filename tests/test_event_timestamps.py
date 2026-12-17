@@ -34,3 +34,21 @@ def test_snapshot_name_embeds_timestamp_and_is_filename_safe() -> None:
 
     ev2 = {"event_id": "x1", "t_ms": None}
     assert _snapshot_name_for(ev2) == "x1.png"
+
+
+def test_record_positive_category_filter() -> None:
+    """Only METEOR/RED_SPRITE records count; OTHERS/DROPPED rejections are skipped."""
+    from types import SimpleNamespace
+
+    from meteortrack.detector.metdet_adapter import _record_positive_category
+
+    pos = {"METEOR", "RED_SPRITE"}
+    mk = lambda cat: SimpleNamespace(target=[SimpleNamespace(category=cat)])  # noqa: E731
+
+    assert _record_positive_category(mk("METEOR"), pos) is True
+    assert _record_positive_category(mk("RED_SPRITE"), pos) is True
+    assert _record_positive_category(mk("OTHERS"), pos) is False
+    assert _record_positive_category(mk("DROPPED"), pos) is False
+    assert _record_positive_category(SimpleNamespace(target=[]), pos) is False
+    assert _record_positive_category(SimpleNamespace(target=[SimpleNamespace(category=None)]), pos) is False
+    assert _record_positive_category(SimpleNamespace(), pos) is False  # missing attr

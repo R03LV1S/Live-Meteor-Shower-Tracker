@@ -192,6 +192,19 @@ def _snapshot_name_for(ev: dict[str, Any]) -> str:
     return f"{ev['event_id']}.png"
 
 
+def _record_positive_category(record: Any, positive_cates: set[str]) -> bool:
+    """MetDetPy's meteor_list contains ALL finalized records, including recheck
+    rejections (category OTHERS) and drops (DROPPED). Only positive categories
+    (METEOR/RED_SPRITE per config) are actual detections."""
+    targets = getattr(record, "target", []) or []
+    if not targets:
+        return False
+    cat = getattr(targets[0], "category", None)
+    if cat is None:
+        return False
+    return str(cat) in positive_cates
+
+
 def _mdrecord_to_event(record: Any, *, source: str, dedup_cooldown_s: float) -> dict[str, Any]:
     # record is MetLib.metstruct.SingleMDRecord
     start_frame = getattr(record, "start_frame", None)
@@ -466,6 +479,11 @@ def worker_main(
 
         from MetLib.collector import MeteorCollector
 
+        positive_cates = set(
+            getattr(getattr(met_cfg.collector, "positive_cfg", None), "positive_cates", None)
+            or ["METEOR", "RED_SPRITE"]
+        )
+
         # Recheck loader mirrors upstream detect_video(): same source/wrapper,
         # constructed but NOT started (upstream never starts it; it serves
         # best-effort window re-reads when the frame cache misses).
@@ -529,6 +547,8 @@ def worker_main(
             met_list = getattr(meteor_collector.met_exporter, "meteor_list", [])
             if len(met_list) > last_emitted:
                 for rec in met_list[last_emitted:]:
+                    if not _record_positive_category(rec, positive_cates):
+                        continue  # recheck rejection / drop: not a detection
                     ev = _mdrecord_to_event(
                         rec,
                         source=str(resolved.get("original_source") or cfg.source),
@@ -576,6 +596,8 @@ def worker_main(
         met_list = getattr(meteor_collector.met_exporter, "meteor_list", [])
         if len(met_list) > last_emitted:
             for rec in met_list[last_emitted:]:
+                if not _record_positive_category(rec, positive_cates):
+                    continue  # recheck rejection / drop: not a detection
                 ev = _mdrecord_to_event(
                     rec,
                     source=str(resolved.get("original_source") or cfg.source),
