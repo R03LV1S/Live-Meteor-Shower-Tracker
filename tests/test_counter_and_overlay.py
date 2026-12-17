@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from meteortrack.contracts import MeteorEvent
 from meteortrack.events.store import EventStore
 from meteortrack.server.app import create_app
@@ -97,3 +99,26 @@ def test_core_routes(tmp_path: Path):
     from meteortrack.server.app import STATIC_DIR
     assert (STATIC_DIR / "index.html").exists()
     assert (STATIC_DIR / "overlay.html").exists()
+
+
+def test_custom_label_simple_and_shorthand(tmp_path: Path):
+    store = EventStore(data_dir=tmp_path / "data", snapshots_dir=tmp_path / "snapshots")
+    store.adjust_counter(delta=42)
+
+    # Plain label (no placeholder): number appended automatically, spaces kept.
+    store.set_format_template("Geminids Meteor Count: ")
+    assert store.counter.format_template == "Geminids Meteor Count: {count}"
+    assert store.get_overlay_state()["text"] == "Geminids Meteor Count: 42"
+    assert (tmp_path / "data" / "meteor_count.txt").read_text(encoding="utf-8") == "Geminids Meteor Count: 42"
+
+    # "##" shorthand means the same thing.
+    store.set_format_template("Geminids Meteor Count: ##")
+    assert store.get_overlay_state()["text"] == "Geminids Meteor Count: 42"
+
+    # Explicit placeholder still works.
+    store.set_format_template("Count: {count}")
+    assert store.get_overlay_state()["text"] == "Count: 42"
+
+    # Stray braces are rejected with a clear error.
+    with pytest.raises(ValueError):
+        store.set_format_template("bad {name} label")

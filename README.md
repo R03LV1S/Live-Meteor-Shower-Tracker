@@ -106,6 +106,7 @@ The dashboard binds to `127.0.0.1:8765` by default.
     - **Width/Height:** match your stream resolution (for example 1920 × 1080).
     The overlay shows only the meteor count on a transparent background, so you can place it anywhere on your stream.
 12. Keep the tracker running while streaming — the overlay updates live the moment a meteor is counted.
+13. **Custom text:** in the dashboard's **Label** field, just type what you want before the number (e.g. `Geminids Meteor Count: ` — spaces included) and hit **Save**. The number is appended automatically, a live preview shows the exact result, and the OBS overlay follows instantly. (`##` or `{count}` inside the label also work as the number position.)
 
 ### Troubleshooting
 

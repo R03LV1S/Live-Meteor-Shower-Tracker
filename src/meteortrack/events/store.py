@@ -33,13 +33,13 @@ def _safe_format_template(template: str) -> str:
     """
     t = str(template)
     if len(t) > 200:
-        raise ValueError("format_template too long (max 200 characters)")
+        raise ValueError("label too long (max 200 characters)")
     t = re.sub(r"#{2,}", "{count}", t)
     if "{count}" not in t:
-        raise ValueError("format_template must contain {count} (or ## as a shorthand)")
+        t = t + "{count}"  # plain label: the number is appended automatically
     rendered = t.replace("{count}", "0")
     if "{" in rendered or "}" in rendered:
-        raise ValueError("format_template may only contain literal text and {count}")
+        raise ValueError("label may only contain plain text and {count}")
     return t
 
 
