@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 
 from meteortrack.contracts import (
     HealthStatus,
@@ -173,6 +173,11 @@ def create_app(
         supervisor.data_dir = str(data_dir)
         supervisor.snapshots_dir = str(snapshots_dir)
     app.state.supervisor = supervisor
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon() -> Response:
+        # Browsers probe this by default; the page uses an inline SVG icon.
+        return Response(status_code=204)
 
     @app.get("/overlay")
     def overlay() -> FileResponse:
