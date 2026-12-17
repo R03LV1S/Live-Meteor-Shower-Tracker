@@ -28,12 +28,28 @@
     const size = parseInt(params.get('size') ?? '48', 10);
     const align = params.get('align') ?? 'left';
     const animate = (params.get('animate') ?? '1') !== '0';
+    const testMode = (params.get('test') ?? '') === '1';
     const el = document.getElementById('counter');
     const wrap = document.getElementById('wrap');
-    el.style.color = color;
-    el.style.fontSize = (Number.isFinite(size) ? size : 48) + 'px';
-    el.style.textShadow = `0 0 8px ${glow}, 0 0 18px ${glow}, 0 2px 4px rgba(0,0,0,0.6)`;
-    wrap.style.justifyContent = align === 'center' ? 'center' : (align === 'right' ? 'flex-end' : 'flex-start');
+
+    if (testMode) {
+      // Diagnostic canary: proves the page loads AND shows the exact box geometry.
+      // If this is visible in OBS but the normal overlay is not, it is a
+      // color/visibility issue. If this is not visible, the source is not
+      // loading (refresh it, check layer order, or fix the URL).
+      document.body.style.background = 'rgba(255,0,0,0.55)';
+      wrap.style.outline = '6px dashed #ffff00';
+      el.textContent = 'OVERLAY LOADED';
+      el.style.color = '#ffffff';
+      el.style.fontSize = '64px';
+      el.style.whiteSpace = 'normal';
+    }
+    if (!testMode) {
+      el.style.color = color;
+      el.style.fontSize = (Number.isFinite(size) ? size : 48) + 'px';
+      el.style.textShadow = `0 0 8px ${glow}, 0 0 18px ${glow}, 0 2px 4px rgba(0,0,0,0.6)`;
+      wrap.style.justifyContent = align === 'center' ? 'center' : (align === 'right' ? 'flex-end' : 'flex-start');
+    }
 
     let lastCount = null;
     function render(count) {
@@ -69,8 +85,10 @@
       ws.onclose = () => setTimeout(connect, 1000);
       ws.onerror = () => { try { ws.close(); } catch {} };
     }
-    loadInitial();
-    connect();
+    if (!testMode) {
+      loadInitial();
+      connect();
+    }
   </script>
 </body>
 </html>
