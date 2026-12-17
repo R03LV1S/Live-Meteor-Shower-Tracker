@@ -6,8 +6,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
 
 from meteortrack.contracts import (
     HealthStatus,
@@ -27,6 +27,36 @@ from meteortrack.server.broadcaster import WSBroadcaster
 logger = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+# Local-only control plane: reject DNS-rebinding / cross-origin requests.
+_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _host_of(host_header: str) -> str:
+    h = (host_header or "").strip()
+    if h.startswith("["):  # IPv6 literal, e.g. "[::1]:8765"
+        end = h.find("]")
+        return h[1:end].lower() if end != -1 else ""
+    return h.split(":")[0].lower()
+
+
+def _is_local_host(host_header: str) -> bool:
+    h = _host_of(host_header)
+    return bool(h) and h in _LOCAL_HOSTS
+
+
+def _is_local_origin(origin_header: str) -> bool:
+    o = (origin_header or "").strip()
+    if not o or o == "null":
+        # No Origin (same-origin/non-browser) or opaque origin: allow Host check to decide.
+        return not o
+    try:
+        from urllib.parse import urlparse
+
+        hostname = (urlparse(o).hostname or "").lower()
+    except Exception:
+        return False
+    return hostname in _LOCAL_HOSTS
 
 
 def _safe_snapshot_name(filename: str) -> str:
@@ -68,6 +98,17 @@ def create_app(
                 pass
 
     app = FastAPI(title="Live Meteor Shower Tracker", version="0.1.0", lifespan=lifespan)
+
+    @app.middleware("http")
+    async def _local_guard(request: Request, call_next):
+        # Defense against DNS rebinding / cross-site control of the local API.
+        if not _is_local_host(request.headers.get("host", "")):
+            return JSONResponse(status_code=403, content={"detail": "forbidden host"})
+        origin = request.headers.get("origin")
+        if origin and not _is_local_origin(origin):
+            return JSONResponse(status_code=403, content={"detail": "forbidden origin"})
+        return await call_next(request)
+
     app.state.store = store
     app.state.data_dir = data_dir
     app.state.snapshots_dir = snapshots_dir
@@ -130,6 +171,10 @@ def create_app(
 
     @app.websocket("/ws/overlay")
     async def ws_overlay(ws: WebSocket) -> None:
+        origin = ws.headers.get("origin")
+        if origin and not _is_local_origin(origin):
+            await ws.close(code=1008)
+            return
         await ws.accept()
         broadcaster.overlay_clients.add(ws)
         try:
@@ -271,6 +316,10 @@ def create_app(
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket) -> None:
+        origin = ws.headers.get("origin")
+        if origin and not _is_local_origin(origin):
+            await ws.close(code=1008)
+            return
         await ws.accept()
         broadcaster.clients.add(ws)
         try:
