@@ -31,6 +31,7 @@ FONTS = (
 DEFAULTS: dict[str, Any] = {
     "font": "Arial",
     "color": "#ffffff",
+    "text_colors": [],  # 2-3 hex colors -> gradient text; empty -> solid `color`
     "glow": "#4F8CFF",
     "glow_level": "medium",
     "size": 48,
@@ -79,6 +80,19 @@ def save_style(data_dir: str | Path, style: dict[str, Any]) -> dict[str, Any]:
         if not _HEX_RE.match(val):
             raise ValueError(f"{key} must be a #rrggbb hex color")
         clean[key] = val
+
+    tcolors = style.get("text_colors", [])
+    if not isinstance(tcolors, list) or len(tcolors) > 3:
+        raise ValueError("text_colors must be a list of at most 3 colors")
+    validated: list[str] = []
+    for c in tcolors:
+        cv = str(c).strip()
+        if not _HEX_RE.match(cv):
+            raise ValueError("text_colors entries must be #rrggbb hex colors")
+        validated.append(cv)
+    if 1 <= len(validated) < 2:
+        validated = []  # a single entry is just `color`; keep gradient only for 2-3
+    clean["text_colors"] = validated
 
     level = str(style.get("glow_level", DEFAULTS["glow_level"])).strip().lower()
     if level not in GLOW_LEVELS:

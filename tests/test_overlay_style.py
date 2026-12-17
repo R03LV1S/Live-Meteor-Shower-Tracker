@@ -71,3 +71,31 @@ def test_glow_level_off_accepted(tmp_path: Path) -> None:
     s = ov.save_style(tmp_path, {"glow_level": "off"})
     assert s["glow_level"] == "off"
     assert ov.load_style(tmp_path)["glow_level"] == "off"
+
+
+def test_text_colors_gradient_roundtrip(tmp_path: Path) -> None:
+    s = ov.save_style(
+        tmp_path,
+        {"text_colors": ["#ff6ec7", "#b967ff", "#01cdfe"], "glow": "#b967ff"},
+    )
+    assert s["text_colors"] == ["#ff6ec7", "#b967ff", "#01cdfe"]
+    assert ov.load_style(tmp_path)["text_colors"] == ["#ff6ec7", "#b967ff", "#01cdfe"]
+
+
+def test_text_colors_single_collapses_to_empty(tmp_path: Path) -> None:
+    s = ov.save_style(tmp_path, {"text_colors": ["#abcdef"]})
+    assert s["text_colors"] == []  # one color == solid color, not a gradient
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"text_colors": "not-a-list"},
+        {"text_colors": ["#ffffff"] * 4},
+        {"text_colors": ["#ffffff", "red"]},
+        {"text_colors": [123]},
+    ],
+)
+def test_text_colors_validation(tmp_path: Path, bad: dict) -> None:
+    with pytest.raises(ValueError):
+        ov.save_style(tmp_path, bad)
