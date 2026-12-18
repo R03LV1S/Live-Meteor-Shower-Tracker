@@ -8,7 +8,8 @@ https://github.com/google/elephant-goldfish-model for the method.
 | Artifact | Purpose | Status |
 | --- | --- | --- |
 | `PROJECT_CONTEXT.md` | Elephant context loader: project overview + module map for drafting sessions and reviewers | active |
-| *(none yet)* | Feature designs land here as `docs/designs/<feature>.md` once a topic is approved | pending first cycle |
+| `highlights-export/concepts_brief.md` | EGM cycle #1 brainstorm: idea, users, constraints, decisions | done |
+| `highlights-export/design_draft.md` | EGM cycle #1 design (revised post-Goldfish; see §9 decisions log) | implemented |
 
 Review reports (when produced): `zoom_out_report.md`, `comprehension_report.md`,
 `critic_report.md`, `implementation_readiness_report.md`,

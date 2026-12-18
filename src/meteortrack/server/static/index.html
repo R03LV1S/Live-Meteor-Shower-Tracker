@@ -617,6 +617,31 @@
     let lastEvents = [];
     const selectedIds = new Set();
 
+    // Highlights export state (survives table re-renders).
+    const exportLinks = new Map();   // date -> { name, url }
+    const busyExports = new Set();   // dates currently exporting
+
+    async function exportHighlights(date) {
+      if (busyExports.has(date)) return;
+      busyExports.add(date);
+      try {
+        renderEvents(lastEvents); // re-render to show busy state
+        const r = await api('/api/highlights/export', {
+          method: 'POST',
+          body: JSON.stringify({ date }),
+        });
+        if (!r || r.detail) throw new Error((r && r.detail) || 'export failed');
+        exportLinks.set(date, { name: r.name, url: '/api/highlights/export/' + encodeURIComponent(date) + '/' + encodeURIComponent(r.name) });
+        const kindKey = r.kind === 'video' ? 'toast.exportOkVideo' : 'toast.exportOkZip';
+        showToast(t(kindKey, { n: r.clips }), 'ok');
+      } catch (e) {
+        showToast(t('toast.exportFail', { error: (e && e.message) || String(e) }), 'err');
+      } finally {
+        busyExports.delete(date);
+        renderEvents(lastEvents);
+      }
+    }
+
     function updateDeleteSelectedLabel() {
       const b = document.getElementById('deleteSelectedBtn');
       if (b) b.textContent = t('events.deleteSelected', { n: selectedIds.size });
@@ -661,10 +686,36 @@
             if (!confirm(t('confirm.clearDate', { date: d }))) return;
             await api('/api/history/date/' + encodeURIComponent(d), { method: 'DELETE' });
             selectedIds.clear();
+            exportLinks.delete(d);
             showToast(t('toast.clearedDate', { date: d }), 'ok');
             refresh();
           };
           htd.appendChild(clr);
+          // Export button + persistent link (only for real YYYY-MM-DD sections).
+          if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+            const exp = document.createElement('button');
+            exp.className = 'secondary';
+            exp.style.marginLeft = '8px';
+            if (busyExports.has(d)) {
+              exp.disabled = true;
+              exp.textContent = t('events.exporting');
+            } else {
+              exp.textContent = exportLinks.has(d) ? t('events.exportAgain') : t('events.exportHighlights');
+              exp.onclick = () => exportHighlights(d);
+            }
+            htd.appendChild(exp);
+            const link = exportLinks.get(d);
+            if (link) {
+              const a = document.createElement('a');
+              a.href = link.url;
+              a.target = '_blank';
+              a.rel = 'noopener';
+              a.style.marginLeft = '8px';
+              a.style.color = 'var(--accent)';
+              a.textContent = t('events.openExport', { name: link.name });
+              htd.appendChild(a);
+            }
+          }
           hdr.appendChild(htd);
           body.appendChild(hdr);
         }

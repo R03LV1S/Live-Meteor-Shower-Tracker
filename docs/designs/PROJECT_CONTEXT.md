@@ -39,6 +39,9 @@ and grid cell drawn in) and short clips (~1 s pre/post), grouped by date/run fol
   confirm/reject/delete/clear semantics, overlay state.
 - `src/meteortrack/profiles.py`, `overlay_style.py` — saved user presets (JSON files).
 - `src/meteortrack/detection_grid.py` — 6×6 "bingo" grid mapping of detections.
+- `src/meteortrack/highlights.py` — per-date highlights export (decode-verified
+  re-encode concat stitch → zip bundle fallback), orphan-clip exclusion,
+  share-safe manifest redaction, retention-capped artifacts.
 
 ## Invariants (do not break)
 
@@ -64,10 +67,10 @@ Shipped: detection pipeline, live counting, overlay, clips (Low/2K/4K tiers),
 snapshots with streak + grid cell, detection map with hot zones, history with
 date/run folders + multi-select delete, exclusion mask editor (live apply),
 profiles, overlay styles (schemes, gradient text, glow levels), i18n (7 languages),
-light/dark theme, drag-and-drop, first-run shortcut prompt, onboarding card.
+light/dark theme, drag-and-drop, first-run shortcut prompt, onboarding card,
+highlights export per date (stitched MP4 or zip bundle; EGM cycle #1).
 Known open gaps: translations beyond 7 languages; light-theme pixel review;
-highlights compilation export (clips exist, stitching does not); long-run
-crash-watchdog hardening.
+long-run crash-watchdog hardening; export progress feedback for very long nights.
 
 ## EGM workflow notes
 

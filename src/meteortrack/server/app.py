@@ -20,6 +20,7 @@ from meteortrack.contracts import (
 )
 from meteortrack.detection_grid import compute_grid
 from meteortrack.events.store import EventStore
+from meteortrack.highlights import _safe_export_name, _valid_date, export_highlights
 from meteortrack.ingest.devices import list_devices
 from meteortrack.ingest.supervisor import StreamSupervisor
 from meteortrack.overlay_style import load_style, save_style
@@ -281,6 +282,17 @@ def create_app(
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
             raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
         c = store.clear_date(date)
+        # Clearing a date also removes its highlights artifacts (adversarial
+        # review #5): they live beside the run folders and would otherwise
+        # linger as servable orphans.
+        exports_dir = Path(app.state.data_dir) / "history" / date
+        if exports_dir.is_dir():
+            for art in exports_dir.glob("highlights-*"):
+                try:
+                    if art.is_file():
+                        art.unlink()
+                except OSError:
+                    pass
         _broadcast(WSEnvelope(type="counter_state", payload=c.model_dump(mode="json")))
         return {"ok": True, "date": date, "counter": c.model_dump(mode="json")}
 
@@ -405,6 +417,30 @@ def create_app(
                 if cand.is_relative_to(hist_root) and cand.is_file():
                     return FileResponse(cand)
         raise HTTPException(status_code=404, detail="not found")
+
+    @app.post("/api/highlights/export")
+    async def highlights_export(payload: dict[str, Any]) -> dict[str, Any]:
+        date = str(payload.get("date") or "")
+        if not _valid_date(date):
+            raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
+        try:
+            return await asyncio.to_thread(export_highlights, app.state.data_dir, date)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+
+    @app.get("/api/highlights/export/{date}/{filename}")
+    def highlights_file(date: str, filename: str) -> FileResponse:
+        if not _valid_date(date):
+            raise HTTPException(status_code=404, detail="not found")
+        try:
+            name = _safe_export_name(filename)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        root = (Path(app.state.data_dir) / "history" / date).resolve()
+        path = (root / name).resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            raise HTTPException(status_code=404, detail="not found")
+        return FileResponse(path)
 
     @app.post("/api/stream/start")
     async def stream_start(payload: dict[str, Any]) -> dict[str, Any]:

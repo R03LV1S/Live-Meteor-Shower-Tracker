@@ -29,6 +29,8 @@ def test_every_language_matches_en_placeholders() -> None:
         tr = _I18N["translations"][code]
         extra = set(tr) - en_keys
         assert not extra, f"{code} has unknown keys: {sorted(extra)}"
+        missing = en_keys - set(tr)
+        assert not missing, f"{code} is missing keys: {sorted(missing)}"
         for key, val in tr.items():
             assert set(PLACEHOLDER.findall(val)) == set(PLACEHOLDER.findall(en[key])), (code, key)
 
@@ -36,7 +38,21 @@ def test_every_language_matches_en_placeholders() -> None:
 def test_index_html_only_references_known_keys() -> None:
     html = (I18N_PATH.parent / "index.html").read_text(encoding="utf-8")
     keys = set(re.findall(r'data-i18n(?:-title|-placeholder|-tip)?="([^"]+)"', html))
+    # JS-side t('key'...) literals are invisible to the attribute scan. Match
+    # the key as the FIRST argument so var-args calls like
+    # t('toast.exportFail', { error }) are also caught (adversarial review #2).
+    keys |= set(re.findall(r"\bt\(\s*'([^']+)'", html))
+    # Keys passed indirectly (e.g. stored in variables/ternaries) never appear
+    # as t('literal'); scan every quoted literal in a namespace that exists in
+    # the en dictionary so variable-passed keys are still gated. Namespaces
+    # not used by i18n (e.g. localStorage 'meteortrack.*' keys) are skipped.
     en = _I18N["translations"]["en"]
+    namespaces = {k.split(".")[0] for k in en if "." in k}
+    keys |= {
+        lit
+        for lit in re.findall(r"'([a-z][A-Za-z0-9_]*\.[A-Za-z][A-Za-z0-9_.]*)'", html)
+        if lit.split(".")[0] in namespaces
+    }
     unknown = keys - set(en)
     assert not unknown, f"index.html references missing keys: {sorted(unknown)}"
 
