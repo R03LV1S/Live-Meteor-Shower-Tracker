@@ -98,7 +98,7 @@ The dashboard binds to `127.0.0.1:8765` by default.
     - **Reset** starts over from zero.
     - The count is also saved to `data/meteor_count.txt` inside the project folder.
 10. When you are done: click **Stop**, then close the terminal window.
-11. **False detections from one area (trees, roof, lights)?** Use the **Exclusion mask** card: click **Use latest snapshot** (or open any image), paint over the busy area with the brush, click **Save mask**. It applies **live within ~1 second** while the stream runs — no restart. **Delete mask** removes it just as live.
+11. **False detections from one area (trees, roof, lights)?** See **Part 5 — Exclusion masks** below.
 
 ### Part 4 — Show the count on your stream (OBS / TikTok LIVE Studio)
 
@@ -108,6 +108,17 @@ The dashboard binds to `127.0.0.1:8765` by default.
     The overlay shows only the meteor count on a transparent background, so you can place it anywhere on your stream.
 13. Keep the tracker running while streaming — the overlay updates live the moment a meteor is counted.
 14. **Custom text:** in the dashboard's **Label** field, just type what you want before the number (e.g. `Geminids Meteor Count: ` — spaces included) and hit **Save**. The number is appended automatically, a live preview shows the exact result, and the OBS overlay follows instantly. (`##` or `{count}` inside the label also work as the number position.)
+
+### Part 5 — Exclusion masks (stop counting trees, roofs, lights)
+
+If the counter keeps climbing on stationary clutter — tree branches, a roofline, a blinking light — mask that area out:
+
+1. Open the dashboard's **Exclusion mask** card.
+2. Click **Use latest snapshot** (or **open image** to load any picture of the scene).
+3. Paint over the areas that should NEVER count (adjust the brush size; **Erase** fixes mistakes, **Clear** starts over).
+4. Click **Save mask**. That's it — the mask applies **live within ~1 second**, no restart. **Delete mask** clears it just as fast.
+
+Details: painted regions are stored as black = excluded (the MetDetPy mask convention: white = keep). The mask applies to every source type (video file, stream, platform link, camera) and to all future runs until you delete it.
 
 ### Troubleshooting
 
