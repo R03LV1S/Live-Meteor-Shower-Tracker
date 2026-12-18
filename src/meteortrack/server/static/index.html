@@ -45,6 +45,18 @@
     .lb-close { position:absolute; top:-12px; right:-12px; background:#8b2e2e; z-index:1; }
     .help { display:inline-block; width:15px; height:15px; line-height:15px; text-align:center; border-radius:50%; background:#33406b; color:#cdd8f6; font-size:10px; font-weight:700; cursor:help; position:relative; vertical-align:middle; }
     .help:hover::after, .help:focus::after { content: attr(data-tip); position:absolute; left:20px; top:-6px; width:280px; background:#121a33; border:1px solid #3a4a7a; border-radius:6px; padding:8px 10px; font-size:11px; font-weight:400; line-height:1.45; color:#e8eefc; z-index:60; text-align:left; box-shadow:0 4px 14px rgba(0,0,0,0.5); }
+    .banner { display:flex; align-items:center; gap:10px; padding:10px 20px; font-weight:600; font-size:14px; }
+    .banner .dot { width:10px; height:10px; border-radius:50%; background:currentColor; flex:0 0 auto; }
+    .banner.stopped { background:#141c36; color:#93a2c8; }
+    .banner.starting { background:#12315a; color:#9fd0ff; }
+    .banner.streaming { background:#0d3524; color:#8ff0b4; }
+    .banner.degraded { background:#471c1c; color:#ffb9b9; }
+    .banner .err { font-weight:400; opacity:0.9; }
+    button:disabled { opacity:0.45; cursor:not-allowed; }
+    #toast { position:fixed; right:16px; bottom:16px; z-index:300; display:flex; flex-direction:column; gap:8px; }
+    #toast .t { padding:10px 14px; border-radius:8px; font-size:13px; max-width:380px; box-shadow:0 6px 18px rgba(0,0,0,0.45); }
+    #toast .t.ok { background:#0d3524; color:#8ff0b4; border:1px solid #1d5c40; }
+    #toast .t.err { background:#471c1c; color:#ffb9b9; border:1px solid #7c2e2e; }
     .tabs button { padding:6px 10px; }
     .tabs button.active { outline: 2px solid #7aa2ff; }
     @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
@@ -55,6 +67,11 @@
     <h1>Live Meteor Shower Tracker</h1>
     <div class="muted">Local dashboard (127.0.0.1). Overlay: <code id="overlayUrl"></code> <button class="secondary" id="copyOverlay">Copy Overlay URL</button></div>
   </header>
+  <div id="statusBanner" class="banner stopped">
+    <span class="dot"></span>
+    <span id="bannerText">Stopped</span>
+    <span id="bannerErr" class="err"></span>
+  </div>
   <main>
     <section class="card">
       <h2>Counter / Overlay</h2>
@@ -226,12 +243,15 @@
         <button id="clearHistoryBtn" class="danger">Clear history</button>
         <span class="muted" style="font-size:12px">History is grouped by date (each stream start adds a run folder under the date). Clear a date, selected rows, or everything.</span>
       </div>
+      <div style="overflow-x:auto;">
       <table>
         <thead><tr><th></th><th>Detected (UTC)</th><th>Video time</th><th>Position</th><th>Status</th><th>Confidence</th><th>Frame</th><th>Source</th><th>Snapshot</th><th>Actions</th></tr></thead>
         <tbody id="eventsBody"><tr><td colspan="10" class="muted">No events yet.</td></tr></tbody>
       </table>
+      </div>
     </section>
   </main>
+  <div id="toast"></div>
   <div class="lightbox" id="lightbox" hidden>
     <div class="lb-inner">
       <button class="lb-close" id="lbClose" title="Close">✕</button>
@@ -247,6 +267,15 @@
     const overlayUrl = location.origin + '/overlay';
     document.getElementById('overlayUrl').textContent = overlayUrl;
     document.getElementById('copyOverlay').onclick = async () => { try { await navigator.clipboard.writeText(overlayUrl); } catch {} };
+
+    function showToast(msg, kind) {
+      const wrap = document.getElementById('toast');
+      const t = document.createElement('div');
+      t.className = 't ' + (kind === 'err' ? 'err' : 'ok');
+      t.textContent = String(msg);
+      wrap.appendChild(t);
+      setTimeout(() => { try { t.remove(); } catch {} }, 4200);
+    }
 
     let sourceType = 'file';
     async function refreshProfiles() {
@@ -407,6 +436,11 @@
           const cnt = document.createElement('span'); cnt.className = 'cellCount'; cnt.textContent = cell.count ? String(cell.count) : ''; div.appendChild(cnt);
           div.title = label + ': ' + (cell.count || 0) + ' detection(s)';
           div.onclick = () => { gridFilter = (gridFilter === label ? null : label); renderGrid(); renderEvents(lastEvents); };
+          div.tabIndex = 0;
+          div.setAttribute('role', 'button');
+          div.addEventListener('keydown', (kev) => {
+            if (kev.key === 'Enter' || kev.key === ' ') { kev.preventDefault(); div.click(); }
+          });
           map.appendChild(div);
         }
       }
@@ -477,6 +511,7 @@
             if (!confirm('Delete ALL events recorded on ' + d + '?')) return;
             await api('/api/history/date/' + encodeURIComponent(d), { method: 'DELETE' });
             selectedIds.clear();
+            showToast('Cleared ' + d + '.', 'ok');
             refresh();
           };
           htd.appendChild(clr);
@@ -510,7 +545,7 @@
           const actionTd = document.createElement('td');
           const cBtn = document.createElement('button'); cBtn.textContent='Confirm'; cBtn.className='secondary'; cBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/confirm', {method:'POST'}); refresh(); };
           const rBtn = document.createElement('button'); rBtn.textContent='Reject'; rBtn.className='danger'; rBtn.style.marginLeft='6px'; rBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/reject', {method:'POST'}); refresh(); };
-          const dBtn = document.createElement('button'); dBtn.textContent='Delete'; dBtn.className='danger'; dBtn.style.marginLeft='6px'; dBtn.onclick = async ()=>{ if (!confirm('Delete this event from history?')) return; await api('/api/events/' + e.event_id, {method:'DELETE'}); selectedIds.delete(e.event_id); refresh(); };
+          const dBtn = document.createElement('button'); dBtn.textContent='Delete'; dBtn.className='danger'; dBtn.style.marginLeft='6px'; dBtn.onclick = async ()=>{ if (!confirm('Delete this event from history?')) return; await api('/api/events/' + e.event_id, {method:'DELETE'}); selectedIds.delete(e.event_id); showToast('Event deleted.', 'ok'); refresh(); };
           actionTd.appendChild(cBtn); actionTd.appendChild(rBtn); actionTd.appendChild(dBtn);
           if (e.clip_path) {
             const vBtn = document.createElement('button'); vBtn.textContent='▶ clip'; vBtn.className='secondary'; vBtn.style.marginLeft='6px'; vBtn.onclick = () => openLightbox(e);
@@ -526,6 +561,7 @@
       if (!confirm('Delete ' + selectedIds.size + ' selected event(s)?')) return;
       await api('/api/history/delete', { method: 'POST', body: JSON.stringify({ ids: Array.from(selectedIds) }) });
       selectedIds.clear();
+      showToast('Deleted selected events.', 'ok');
       refresh();
     };
 
@@ -534,6 +570,17 @@
       document.getElementById('health').textContent = 'Health: ' + (h.status || '') + ' | ingest=' + (h.ingest_state || '') + ' | provider=' + ((h.provider||{}).selected || 'n/a') + ' | ' + (h.last_error || '');
       const s = await api('/api/stream/status');
       document.getElementById('statusLine').textContent = 'Status: ' + (s.running ? 'running' : 'stopped') + ' | ' + ((s.health||{}).ingest_state || '');
+      // Status banner + button state (the at-a-glance truth).
+      const st = (s.health || {}).ingest_state || h.ingest_state || 'STOPPED';
+      const degraded = h.status === 'degraded' || !!h.last_error;
+      const cls = st === 'STREAMING' ? 'streaming' : st === 'STOPPED' ? 'stopped' : (degraded ? 'degraded' : 'starting');
+      const banner = document.getElementById('statusBanner');
+      banner.className = 'banner ' + cls;
+      document.getElementById('bannerText').textContent =
+        st === 'STREAMING' ? 'LIVE — counting meteors' : st === 'STOPPED' ? 'Stopped' : st + '…';
+      document.getElementById('bannerErr').textContent = h.last_error ? '— ' + h.last_error : '';
+      document.getElementById('startBtn').disabled = !!s.running;
+      document.getElementById('stopBtn').disabled = !s.running;
       const o = await api('/api/overlay/state');
       document.getElementById('countText').textContent = o.text || 'Meteor#0';
       document.getElementById('overlayText').textContent = o.text || 'Meteor#0';
@@ -546,6 +593,7 @@
     document.getElementById('clearHistoryBtn').onclick = async () => {
       if (!confirm('Clear ALL event history and reset the auto-count?')) return;
       await api('/api/history', {method:'DELETE'});
+      showToast('History cleared.', 'ok');
       refresh();
     };
 
@@ -649,7 +697,8 @@
     }
     document.getElementById('saveStyleBtn').onclick = async () => {
       const r = await api('/api/overlay/style', {method:'PUT', body: JSON.stringify(currentOverlayStyle())});
-      if (r && r.detail) { alert(r.detail); return; }
+      if (r && r.detail) { showToast(String(r.detail), 'err'); return; }
+      showToast('Overlay style saved — OBS updates live.', 'ok');
     };
     for (const id of ['ovFont','ovFontCustom','ovColor','ovGlow','ovGlowLevel','ovSize','ovAlign','ovAnimate']) {
       document.getElementById(id).addEventListener('input', applyPreviewStyle);
@@ -727,17 +776,17 @@
         const d = await api('/api/events?limit=1');
         const items = d.items || [];
         if (!items.length || !items[0].snapshot_path) {
-          alert('No snapshots yet — run the tracker first, or open an image file.');
+          showToast('No snapshots yet — run the tracker first, or open an image file.', 'err');
           return;
         }
         const name = String(items[0].snapshot_path).split(/[/\\]/).pop();
         const r = await fetch('/api/snapshots/' + encodeURIComponent(name));
-        if (!r.ok) { alert('Snapshot not found on disk.'); return; }
+        if (!r.ok) { showToast('Snapshot not found on disk.', 'err'); return; }
         const blob = await r.blob();
         const img = new Image();
         img.onload = () => maskSetBackground(img);
         img.src = URL.createObjectURL(blob);
-      } catch { alert('Could not load latest snapshot.'); }
+      } catch { showToast('Could not load latest snapshot.', 'err'); }
     };
     document.getElementById('maskFile').onchange = (ev) => {
       const f = ev.target.files && ev.target.files[0];
@@ -756,7 +805,7 @@
     }
     document.getElementById('maskSaveBtn').onclick = async () => {
       if (!maskHasBackground) {
-        alert('Load a picture first (latest snapshot or open image).');
+        showToast('Load a picture first (latest snapshot or open image).', 'err');
         return;
       }
       // Build the mask: white = keep, black = exclude (painted alpha).
@@ -780,12 +829,14 @@
         method: 'POST',
         body: JSON.stringify({ png_base64: off.toDataURL('image/png') }),
       });
-      if (r && r.detail) { alert(r.detail); return; }
+      if (r && r.detail) { showToast(String(r.detail), 'err'); return; }
+      showToast('Mask saved — applies live.', 'ok');
       maskRefreshStatus();
     };
     document.getElementById('maskDeleteBtn').onclick = async () => {
       if (!confirm('Delete the saved exclusion mask?')) return;
       await api('/api/mask', { method: 'DELETE' });
+      showToast('Mask deleted.', 'ok');
       maskRefreshStatus();
     };
     maskRefreshStatus();
@@ -794,23 +845,41 @@
       const cb = document.getElementById('cookiesBrowser').value.trim();
       const payload = { source_type: sourceType, source: document.getElementById('source').value, provider: document.getElementById('provider').value, confidence_threshold: parseFloat(document.getElementById('confidence').value || '0.5'), live_mode: true, camera_motion_guard: document.getElementById('motionGuard').checked, clip_quality: document.getElementById('clipQuality').value };
       if (cb) payload.cookies_from_browser = cb;
-      await api('/api/stream/start', {method:'POST', body: JSON.stringify(payload)});
+      const r = await api('/api/stream/start', {method:'POST', body: JSON.stringify(payload)});
+      if (r && r.detail) {
+        showToast(String(r.detail), 'err');
+      } else {
+        showToast('Starting stream…', 'ok');
+        const banner = document.getElementById('statusBanner');
+        banner.className = 'banner starting';
+        document.getElementById('bannerText').textContent = 'Starting…';
+        document.getElementById('bannerErr').textContent = '';
+        document.getElementById('startBtn').disabled = true;
+      }
       refresh();
     };
-    document.getElementById('stopBtn').onclick = async () => { await api('/api/stream/stop', {method:'POST'}); refresh(); };
+    document.getElementById('stopBtn').onclick = async () => {
+      const r = await api('/api/stream/stop', {method:'POST'});
+      if (r && r.detail) showToast(String(r.detail), 'err');
+      else showToast('Stopping…', 'ok');
+      refresh();
+    };
     document.getElementById('saveProfileBtn').onclick = async () => {
       const name = document.getElementById('profileName').value.trim() || document.getElementById('profileSelect').value;
-      if (!name) { alert('Type a profile name first.'); return; }
+      if (!name) { showToast('Type a profile name first.', 'err'); return; }
       const r = await api('/api/profiles/' + encodeURIComponent(name), { method: 'PUT', body: JSON.stringify(currentProfile()) });
-      if (r && r.detail) { alert(r.detail); return; }
+      if (r && r.detail) { showToast(String(r.detail), 'err'); return; }
       await refreshProfiles();
       document.getElementById('profileSelect').value = name;
+      showToast('Profile "' + name + '" saved.', 'ok');
     };
     document.getElementById('loadProfileBtn').onclick = async () => {
       const name = document.getElementById('profileSelect').value;
       if (!name) return;
       const d = await api('/api/profiles');
-      applyProfile((d.profiles || {})[name]);
+      const p = (d.profiles || {})[name];
+      applyProfile(p);
+      if (p) showToast('Loaded "' + name + '".', 'ok');
     };
     document.getElementById('deleteProfileBtn').onclick = async () => {
       const name = document.getElementById('profileSelect').value;
@@ -818,6 +887,7 @@
       if (!confirm('Delete profile "' + name + '"?')) return;
       await api('/api/profiles/' + encodeURIComponent(name), { method: 'DELETE' });
       await refreshProfiles();
+      showToast('Deleted "' + name + '".', 'ok');
     };
     document.getElementById('plus1').onclick = async () => { await api('/api/counter/adjust', {method:'POST', body: JSON.stringify({delta:1})}); refresh(); };
     document.getElementById('minus1').onclick = async () => { await api('/api/counter/adjust', {method:'POST', body: JSON.stringify({delta:-1})}); refresh(); };
@@ -828,7 +898,12 @@
       document.getElementById('labelPreview').textContent = 'Preview: ' + v.replace(/\{count\}|#{2,}/g, '42');
     }
     updateLabelPreview();
-    document.getElementById('saveConfig').onclick = async () => { await api('/api/counter/config', {method:'PATCH', body: JSON.stringify({counting_mode: document.getElementById('mode').value, format_template: document.getElementById('formatTemplate').value})}); refresh(); };
+    document.getElementById('saveConfig').onclick = async () => {
+      const r = await api('/api/counter/config', {method:'PATCH', body: JSON.stringify({counting_mode: document.getElementById('mode').value, format_template: document.getElementById('formatTemplate').value})});
+      if (r && r.detail) showToast(String(r.detail), 'err');
+      else showToast('Counter settings saved.', 'ok');
+      refresh();
+    };
 
     function connectWs() {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
