@@ -99,7 +99,7 @@ The dashboard binds to `127.0.0.1:8765` by default.
     - The count is also saved to `data/meteor_count.txt` inside the project folder.
 10. When you are done: click **Stop**, then close the terminal window.
 
-**Clips:** every detection also saves a short clip (~1 second before + 1 second after). Click **▶ clip** on an event row (or the snapshot thumbnail) to play it in the lightbox. Clips live per-run under `data/history/<date>/<run>/clips/` (newest 200 kept) — drop them straight into your highlight editor.
+**Clips:** every detection also saves a short clip (~1 second before + 1 second after). Click **▶ clip** on an event row (or the snapshot thumbnail) to play it in the lightbox. Clips live per-run under `data/history/<date>/<run>/clips/` (newest 200 kept) — drop them straight into your highlight editor. Pick **Clip quality** on the Source card: **Low (counting)** = working-resolution clips (smallest files, for verifying counts); **2K** / **4K** = source-resolution frames capped at 1440p/2160p (never upscaled) for sharp highlight edits. Detection speed is unaffected by the clip tier.
 11. **False detections from one area (trees, roof, lights)?** See **Part 5 — Exclusion masks** below.
 
 ### Part 4 — Show the count on your stream (OBS / TikTok LIVE Studio)

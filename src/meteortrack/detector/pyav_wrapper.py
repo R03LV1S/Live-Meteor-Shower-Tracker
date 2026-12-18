@@ -17,10 +17,12 @@ def make_header_safe_wrapper_class(
     options: dict[str, str] | None = None,
     rw_timeout_us: int | None = None,
     user_agent: str | None = None,
+    instance_registry: list | None = None,
 ):
     """Return a wrapper class compatible with MetDetPy loader construction.
 
-    Loader calls Wrapper(video_name, hwaccel=...).
+    Loader calls Wrapper(video_name, hwaccel=...). ``instance_registry`` receives
+    every constructed instance so callers can tap pre-resize source frames.
     """
 
     class _Wrapper(HeaderSafePyAVWrapper):
@@ -33,6 +35,8 @@ def make_header_safe_wrapper_class(
                 rw_timeout_us=rw_timeout_us,
                 user_agent=user_agent,
             )
+            if instance_registry is not None:
+                instance_registry.append(self)
 
     _Wrapper.__name__ = "HeaderSafePyAVWrapper"
     return _Wrapper
@@ -111,6 +115,10 @@ class HeaderSafePyAVWrapper:
         self._consecutive_decode_errors = 0
         self._max_consecutive_decode_errors = 5
         self._frame_iter = self.container.decode(video=0)
+        # Most recent decoded frame at SOURCE resolution (pre-resize), for
+        # opt-in full-resolution clip capture. Safe to hold: each read() builds
+        # a fresh array; the loader's resize allocates its own.
+        self.last_source_frame: np.ndarray | None = None
 
     def _select_target_fps(self) -> float:
         for rate_name in ("guessed_rate", "average_rate", "base_rate"):
@@ -224,5 +232,6 @@ class HeaderSafePyAVWrapper:
             self._consecutive_decode_errors = 0
             self.retriable_error = False
             self._last_frame_data = frame
+            self.last_source_frame = frame
             self._cur_frame_idx += 1
             return True, frame

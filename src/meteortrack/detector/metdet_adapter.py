@@ -122,7 +122,9 @@ def _build_resolved_for_worker(cfg: StreamConfig) -> dict[str, Any]:
     return resolved.model_dump(mode="json")
 
 
-def _make_video_wrapper_cls(resolved: dict[str, Any], cfg: StreamConfig):
+def _make_video_wrapper_cls(
+    resolved: dict[str, Any], cfg: StreamConfig, instance_registry: list | None = None
+):
     from meteortrack.detector.pyav_wrapper import make_header_safe_wrapper_class
 
     headers = dict(resolved.get("headers") or {})
@@ -143,6 +145,7 @@ def _make_video_wrapper_cls(resolved: dict[str, Any], cfg: StreamConfig):
         options=options,
         rw_timeout_us=rw_timeout_us,
         user_agent=options.get("user_agent"),
+        instance_registry=instance_registry,
     )
 
 
@@ -518,17 +521,41 @@ def _save_clip_mp4(
     fps: float,
     clips_dir: Path,
     ev: dict[str, Any],
+    fullres_ring: deque[tuple[int, bytes]] | None = None,
+    max_height: int | None = None,
 ) -> str | None:
-    """Clip the detection: 1s before start_frame through 1s after end_frame, from the ring."""
+    """Clip the detection: 1s before start_frame through 1s after end_frame.
+
+    Prefers the source-resolution JPEG ring (2k/4k clip tiers); falls back to
+    the runtime-resized ring ("low" tier). ``max_height`` caps the output
+    height (downscale only, never upscale).
+    """
     pad = max(1, int(round(float(fps))))  # ~1 second pre and post
     lo = (rec_start if rec_start is not None else 0) - pad
     hi = (rec_end if rec_end is not None else lo + pad) + pad
-    sel = [(fi, f) for (fi, f) in list(ring) if lo <= fi <= hi]
-    if not sel:
-        return None
     clips_dir.mkdir(parents=True, exist_ok=True)
     out = clips_dir / _clip_name_for(ev)
-    if _encode_clip(sel, out, fps):
+    if fullres_ring:
+        sel: list[tuple[int, np.ndarray]] = []
+        for fi, buf in list(fullres_ring):
+            if lo <= fi <= hi:
+                img = cv2.imdecode(np.frombuffer(buf, np.uint8), cv2.IMREAD_COLOR)
+                if img is None:
+                    continue
+                if max_height and img.shape[0] > max_height:
+                    scale = max_height / float(img.shape[0])
+                    img = cv2.resize(
+                        img,
+                        (max(1, int(round(img.shape[1] * scale))), int(max_height)),
+                        interpolation=cv2.INTER_AREA,
+                    )
+                sel.append((fi, img))
+        if sel and _encode_clip(sel, out, fps):
+            return str(out)
+    sel_runtime = [(fi, f) for (fi, f) in list(ring) if lo <= fi <= hi]
+    if not sel_runtime:
+        return None
+    if _encode_clip(sel_runtime, out, fps):
         return str(out)
     return None
 
@@ -708,7 +735,14 @@ def worker_main(
 
         VideoLoaderCls = get_loader(met_cfg.loader.name)
         # Use our header-safe wrapper for all sources (supports format/options/timeout).
-        VideoWrapperCls = _make_video_wrapper_cls(resolved, cfg)
+        wrapper_instances: list = []
+        clip_quality = str(getattr(cfg, "clip_quality", "low")).lower()
+        full_res_enabled = clip_quality in ("2k", "4k")
+        clip_max_height = 1440 if clip_quality == "2k" else (2160 if clip_quality == "4k" else None)
+        fullres_ring: deque[tuple[int, bytes]] = deque(maxlen=150)
+        VideoWrapperCls = _make_video_wrapper_cls(
+            resolved, cfg, instance_registry=wrapper_instances
+        )
 
         mask_name = cfg.mask_path
         if mask_name:
@@ -749,6 +783,23 @@ def worker_main(
                     frame_cache.push(index, frame)
                 except Exception:
                     pass
+            if full_res_enabled:
+                # Tap the pre-resize source frame for opt-in full-res clips.
+                src = next(
+                    (
+                        w.last_source_frame
+                        for w in reversed(wrapper_instances)
+                        if getattr(w, "last_source_frame", None) is not None
+                    ),
+                    None,
+                )
+                if src is not None:
+                    try:
+                        ok, buf = cv2.imencode(".jpg", src, [cv2.IMWRITE_JPEG_QUALITY, 88])
+                        if ok:
+                            fullres_ring.append((int(index), buf.tobytes()))
+                    except Exception:
+                        pass
 
         video_loader = VideoLoaderCls(
             VideoWrapperCls,
@@ -909,7 +960,14 @@ def worker_main(
                         ev["snapshot_path"] = snap_path
                         _prune_snapshots(snapshots_dir, max_snapshots)
                     clip_path = _save_clip_mp4(
-                        ring, sf, ef, float(rt_param.fps or 25.0), clips_dir, ev
+                        ring,
+                        sf,
+                        ef,
+                        float(rt_param.fps or 25.0),
+                        clips_dir,
+                        ev,
+                        fullres_ring=fullres_ring,
+                        max_height=clip_max_height,
                     )
                     if clip_path:
                         ev["clip_path"] = clip_path
@@ -970,7 +1028,16 @@ def worker_main(
                 if snap_path:
                     ev["snapshot_path"] = snap_path
                     _prune_snapshots(snapshots_dir, max_snapshots)
-                clip_path = _save_clip_mp4(ring, sf, ef, float(rt_param.fps or 25.0), clips_dir, ev)
+                clip_path = _save_clip_mp4(
+                    ring,
+                    sf,
+                    ef,
+                    float(rt_param.fps or 25.0),
+                    clips_dir,
+                    ev,
+                    fullres_ring=fullres_ring,
+                    max_height=clip_max_height,
+                )
                 if clip_path:
                     ev["clip_path"] = clip_path
                     _prune_dir(clips_dir, ".mp4", max_clips)

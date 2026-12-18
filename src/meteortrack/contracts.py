@@ -39,6 +39,10 @@ class StreamConfig(StrictModel):
     # Processing
     confidence_threshold: float = 0.5
     cooldown_seconds: float = 2.0
+    # Clip quality tier. "low" = working-resolution clips (cheap, for verifying
+    # counts); "2k"/"4k" = source-resolution frames capped at 1440p/2160p
+    # (never upscaled) for highlight editing. Higher tiers cost more disk/CPU.
+    clip_quality: Literal["low", "2k", "4k"] = "low"
     # Camera motion guard: suppresses false "meteors" while the camera itself
     # moves (pan/tilt/zoom/shake turn every star into an apparent streak).
     camera_motion_guard: bool = True

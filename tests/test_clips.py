@@ -48,3 +48,90 @@ def test_event_clip_path_defaults_none() -> None:
 
     ev = MeteorEvent(event_id="e", confidence=0.9, source="s")
     assert ev.clip_path is None
+
+
+def test_wrapper_exposes_source_frame_and_registry(tmp_path: Path) -> None:
+    """The wrapper registry hands us pre-resize source frames for full-res clips."""
+    import av
+
+    from meteortrack.detector.pyav_wrapper import make_header_safe_wrapper_class
+
+    video = tmp_path / "synth.mp4"
+    with av.open(str(video), "w") as container:
+        stream = container.add_stream("mpeg4", rate=25)
+        stream.width = 160
+        stream.height = 120
+        stream.pix_fmt = "yuv420p"
+        for i in range(10):
+            arr = np.full((120, 160, 3), (i * 20) % 255, dtype=np.uint8)
+            vframe = av.video.frame.VideoFrame.from_ndarray(arr, format="rgb24")
+            for packet in stream.encode(vframe):
+                container.mux(packet)
+        for packet in stream.encode():
+            container.mux(packet)
+
+    registry: list = []
+    WrapperCls = make_header_safe_wrapper_class(
+        format=None,
+        options={},
+        rw_timeout_us=5_000_000,
+        user_agent=None,
+        instance_registry=registry,
+    )
+    w = WrapperCls(str(video))
+    ok, _ = w.read()
+    assert ok
+    assert len(registry) == 1
+    src = registry[0].last_source_frame
+    assert src is not None and src.shape == (120, 160, 3)
+
+
+def test_save_clip_mp4_prefers_fullres_ring(tmp_path: Path) -> None:
+    """With a populated full-res ring, clips come out at source resolution."""
+    from collections import deque
+
+    import av
+    import cv2
+
+    from meteortrack.detector.metdet_adapter import _save_clip_mp4
+
+    runtime_ring = deque((fi, np.zeros((54, 96, 3), dtype=np.uint8)) for fi in range(100))
+    fullres = deque()
+    for fi in range(100):
+        img = np.full((120, 160, 3), fi % 255, dtype=np.uint8)
+        ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 90])
+        assert ok
+        fullres.append((fi, buf.tobytes()))
+
+    ev = {"event_id": "ffff0000-1", "t_ms": 2000}
+    out = _save_clip_mp4(runtime_ring, 50, 52, 25.0, tmp_path, ev, fullres_ring=fullres)
+    assert out is not None
+    with av.open(str(Path(out))) as c:
+        stream = c.streams.video[0]
+        assert stream.width == 160 and stream.height == 120
+
+
+def test_save_clip_mp4_max_height_downscales(tmp_path: Path) -> None:
+    """2k/4k tiers cap output height (downscale only, never upscale)."""
+    from collections import deque
+
+    import av
+    import cv2
+
+    from meteortrack.detector.metdet_adapter import _save_clip_mp4
+
+    fullres = deque()
+    for fi in range(60):
+        img = np.full((120, 160, 3), fi % 255, dtype=np.uint8)
+        ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 90])
+        assert ok
+        fullres.append((fi, buf.tobytes()))
+    ev = {"event_id": "dddd0000-1", "t_ms": 1000}
+    out = _save_clip_mp4(
+        deque(), 20, 22, 25.0, tmp_path, ev, fullres_ring=fullres, max_height=60
+    )
+    assert out is not None
+    with av.open(str(Path(out))) as c:
+        stream = c.streams.video[0]
+        assert stream.height == 60
+        assert stream.width == 80  # aspect preserved
