@@ -96,6 +96,8 @@ def create_app(
     store: EventStore | None = None,
     supervisor: StreamSupervisor | None = None,
     broadcaster: WSBroadcaster | None = None,
+    initial_source: str | None = None,
+    initial_source_type: str | None = None,
 ) -> FastAPI:
     data_dir = Path(data_dir)
     snapshots_dir = Path(snapshots_dir)
@@ -127,6 +129,7 @@ def create_app(
         return await call_next(request)
 
     app.state.store = store
+    app.state.initial_source = {"source": initial_source, "source_type": initial_source_type}
     app.state.data_dir = data_dir
     app.state.snapshots_dir = snapshots_dir
     app.state.broadcaster = broadcaster
@@ -246,6 +249,17 @@ def create_app(
     @app.get("/")
     def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
+
+    @app.get("/i18n.json", include_in_schema=False)
+    def i18n_json() -> FileResponse:
+        return FileResponse(STATIC_DIR / "i18n.json", media_type="application/json")
+
+    @app.get("/api/initial-source")
+    def initial_source_route() -> dict[str, Any]:
+        return {
+            "source": app.state.initial_source.get("source"),
+            "source_type": app.state.initial_source.get("source_type"),
+        }
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:

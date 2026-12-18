@@ -59,4 +59,9 @@ if ! command -v ffmpeg >/dev/null 2>&1; then
 fi
 
 # --- 3) Adaptive pipeline: detect hardware, install deps, start server, open browser ---
-exec uv run python -m meteortrack.bootstrap --serve --port 8765 "$@"
+# A dragged file (or path) as first arg becomes the pre-filled source.
+if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then
+  exec uv run python -m meteortrack.bootstrap --serve --port 8765 --source "$1"
+else
+  exec uv run python -m meteortrack.bootstrap --serve --port 8765 "$@"
+fi

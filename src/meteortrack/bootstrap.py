@@ -57,7 +57,15 @@ def ensure_ffmpeg() -> bool:
     return False
 
 
-def serve(host: str, port: int, *, streams: bool = True, open_browser: bool = True) -> int:
+def serve(
+    host: str,
+    port: int,
+    *,
+    streams: bool = True,
+    open_browser: bool = True,
+    source: str | None = None,
+    source_type: str | None = None,
+) -> int:
     """Adaptive one-command pipeline: detect hardware -> install deps -> run server."""
     choice = detect_extra()
     print(f"[detect] {choice.reason}")
@@ -78,6 +86,10 @@ def serve(host: str, port: int, *, streams: bool = True, open_browser: bool = Tr
         timer.start()
         print(f"[run]    dashboard opens at {url} in a few seconds; KEEP THIS WINDOW OPEN")
     run_cmd = ["uv", "run", "meteor-track", "--host", host, "--port", str(port)]
+    if source:
+        run_cmd += ["--source", source]
+        if source_type:
+            run_cmd += ["--source-type", source_type]
     return subprocess.call(run_cmd)
 
 
@@ -103,11 +115,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--no-browser", action="store_true", help="do not auto-open the browser during --serve"
     )
+    parser.add_argument("--source", default=None, help="pre-fill source for the dashboard")
+    parser.add_argument(
+        "--source-type", default=None, choices=["file", "network", "platform", "device"]
+    )
     args = parser.parse_args(argv)
 
     if args.serve:
         return serve(
-            args.host, args.port, streams=not args.no_streams, open_browser=not args.no_browser
+            args.host,
+            args.port,
+            streams=not args.no_streams,
+            open_browser=not args.no_browser,
+            source=args.source,
+            source_type=args.source_type,
         )
     choice = detect_extra()
     print(f"Detected: {choice.reason}")

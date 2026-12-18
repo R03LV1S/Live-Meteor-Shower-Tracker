@@ -6,59 +6,85 @@
   <title>Live Meteor Shower Tracker</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>%F0%9F%8C%A0</text></svg>" />
   <style>
-    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background:#0b1020; color:#e8eefc; }
-    header { padding: 16px 20px; background:#121a33; border-bottom:1px solid #263055; }
+    :root {
+      --bg:#0b1020; --card-bg:#121a33; --border:#263055; --text:#e8eefc; --muted:#aab7da;
+      --btn:#2a5bd7; --btn-text:#ffffff; --btn2:#33406b; --btn2-text:#e8eefc; --danger:#8b2e2e;
+      --input-bg:#0b1020; --input-border:#3a4a7a; --input-text:#e8eefc;
+      --cell-bg:#0b1020; --cell-border:#3a4a7a; --cell-label:#7286b8; --cell-count:#ffffff;
+      --help-text:#cdd8f6; --tip-bg:#121a33; --lightbox-bg:rgba(5,8,18,0.9); --accent:#7aa2ff; --code-bg:#0b1020;
+      --banner-stopped-bg:#141c36; --banner-stopped-fg:#93a2c8;
+      --banner-starting-bg:#12315a; --banner-starting-fg:#9fd0ff;
+      --banner-streaming-bg:#0d3524; --banner-streaming-fg:#8ff0b4;
+      --banner-degraded-bg:#471c1c; --banner-degraded-fg:#ffb9b9;
+      --toast-ok-bg:#0d3524; --toast-ok-fg:#8ff0b4; --toast-ok-border:#1d5c40;
+      --toast-err-bg:#471c1c; --toast-err-fg:#ffb9b9; --toast-err-border:#7c2e2e;
+    }
+    [data-theme='light'] {
+      --bg:#eef1f7; --card-bg:#ffffff; --border:#d5dbe8; --text:#17203a; --muted:#5a6785;
+      --btn:#2a5bd7; --btn-text:#ffffff; --btn2:#dfe5f2; --btn2-text:#17203a; --danger:#b3372e;
+      --input-bg:#ffffff; --input-border:#c6cfe0; --input-text:#17203a;
+      --cell-bg:#f4f6fb; --cell-border:#c6cfe0; --cell-label:#6b7896; --cell-count:#17203a;
+      --help-text:#33406b; --tip-bg:#ffffff; --lightbox-bg:rgba(20,26,44,0.55); --accent:#2a5bd7; --code-bg:#e6eaf3;
+      --banner-stopped-bg:#e3e8f4; --banner-stopped-fg:#4a5878;
+      --banner-starting-bg:#dcebfd; --banner-starting-fg:#1d4ed8;
+      --banner-streaming-bg:#d9f4e3; --banner-streaming-fg:#146c43;
+      --banner-degraded-bg:#fbdcdc; --banner-degraded-fg:#a02b2b;
+      --toast-ok-bg:#d9f4e3; --toast-ok-fg:#146c43; --toast-ok-border:#9fd8b8;
+      --toast-err-bg:#fbdcdc; --toast-err-fg:#a02b2b; --toast-err-border:#eba9a9;
+    }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background:var(--bg); color:var(--text); }
+    header { padding: 16px 20px; background:var(--card-bg); border-bottom:1px solid var(--border); }
     h1 { margin:0; font-size:20px; }
     main { padding: 20px; display:grid; grid-template-columns: 1.2fr 1fr; gap:16px; }
-    .card { background:#121a33; border:1px solid #263055; border-radius:10px; padding:16px; }
+    .card { background:var(--card-bg); border:1px solid var(--border); border-radius:10px; padding:16px; }
     .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0; }
-    button { background:#2a5bd7; color:white; border:none; padding:8px 12px; border-radius:6px; cursor:pointer; }
-    button.secondary { background:#33406b; }
-    button.danger { background:#8b2e2e; }
-    input, select { background:#0b1020; color:#e8eefc; border:1px solid #3a4a7a; border-radius:6px; padding:8px; }
+    button { background:var(--btn); color:var(--btn-text); border:none; padding:8px 12px; border-radius:6px; cursor:pointer; }
+    button.secondary { background:var(--btn2); color:var(--btn2-text); }
+    button.danger { background:var(--danger); }
+    input, select { background:var(--input-bg); color:var(--input-text); border:1px solid var(--input-border); border-radius:6px; padding:8px; }
     .big { font-size:40px; font-weight:700; margin:8px 0; }
-    .muted { color:#aab7da; font-size:13px; }
+    .muted { color:var(--muted); font-size:13px; }
     table { width:100%; border-collapse: collapse; font-size: 13px; }
-    th, td { border-bottom:1px solid #263055; padding:6px; text-align:left; vertical-align:top; }
+    th, td { border-bottom:1px solid var(--border); padding:6px; text-align:start; vertical-align:top; }
     #overlayPreview { background: linear-gradient(45deg,#1a2447,#111a33); border-radius:8px; padding:16px; min-height:80px; }
     #overlayText { font-size:48px; font-weight:700; color:#fff; text-shadow: 0 0 8px #4F8CFF, 0 0 18px #4F8CFF; }
-    code { background:#0b1020; padding:2px 6px; border-radius:4px; }
-    img.thumb { max-width: 120px; max-height: 68px; border-radius:4px; border:1px solid #33406b; }
+    code { background:var(--code-bg); padding:2px 6px; border-radius:4px; }
+    img.thumb { max-width: 120px; max-height: 68px; border-radius:4px; border:1px solid var(--btn2); }
     #gridMap { display:grid; gap:4px; margin-top:8px; }
-    .gridCell { position:relative; border:1px solid #3a4a7a; border-radius:6px; min-height:52px; cursor:pointer; background:#0b1020; transition: background 0.2s; }
-    .gridCell:hover { border-color:#7aa2ff; }
+    .gridCell { position:relative; border:1px solid var(--cell-border); border-radius:6px; min-height:52px; cursor:pointer; background:var(--cell-bg); transition: background 0.2s; }
+    .gridCell:hover { border-color:var(--accent); }
     .gridCell.active { outline:2px solid #ffd166; }
-    .gridCell .cellLabel { position:absolute; top:2px; left:5px; font-size:10px; color:#7286b8; }
-    .gridCell .cellCount { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:700; color:#fff; }
+    .gridCell .cellLabel { position:absolute; top:2px; left:5px; font-size:10px; color:var(--cell-label); }
+    .gridCell .cellCount { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:700; color:var(--cell-count); }
     #gridInfo { margin-top:8px; }
     img.thumb { cursor:zoom-in; }
-    .lightbox { position:fixed; inset:0; background:rgba(5,8,18,0.9); display:flex; align-items:center; justify-content:center; z-index:200; }
+    .lightbox { position:fixed; inset:0; background:var(--lightbox-bg); display:flex; align-items:center; justify-content:center; z-index:200; }
     .lightbox[hidden] { display:none; }
     .lb-inner { position:relative; max-width:92vw; text-align:center; }
     .lb-imgwrap { position:relative; display:inline-block; }
-    .lb-imgwrap img { display:block; max-width:92vw; max-height:80vh; border-radius:8px; border:1px solid #3a4a7a; }
+    .lb-imgwrap img { display:block; max-width:92vw; max-height:80vh; border-radius:8px; border:1px solid var(--cell-border); }
     .lb-grid { position:absolute; inset:0; display:grid; pointer-events:none; }
     .lb-grid .lbc { border:1px solid rgba(255,255,255,0.25); position:relative; }
     .lb-grid .lbc .lbl { position:absolute; top:1px; left:3px; font-size:10px; color:rgba(255,255,255,0.7); text-shadow:0 0 3px #000; }
     .lb-grid .lbc.hot { border:2px solid #ffd166; background:rgba(255,209,102,0.18); }
-    .lb-cap { margin-top:8px; color:#e8eefc; font-size:13px; }
-    .lb-close { position:absolute; top:-12px; right:-12px; background:#8b2e2e; z-index:1; }
-    .help { display:inline-block; width:15px; height:15px; line-height:15px; text-align:center; border-radius:50%; background:#33406b; color:#cdd8f6; font-size:10px; font-weight:700; cursor:help; position:relative; vertical-align:middle; }
-    .help:hover::after, .help:focus::after { content: attr(data-tip); position:absolute; left:20px; top:-6px; width:280px; background:#121a33; border:1px solid #3a4a7a; border-radius:6px; padding:8px 10px; font-size:11px; font-weight:400; line-height:1.45; color:#e8eefc; z-index:60; text-align:left; box-shadow:0 4px 14px rgba(0,0,0,0.5); }
+    .lb-cap { margin-top:8px; color:var(--text); font-size:13px; }
+    .lb-close { position:absolute; top:-12px; right:-12px; background:var(--danger); z-index:1; }
+    .help { display:inline-block; width:15px; height:15px; line-height:15px; text-align:center; border-radius:50%; background:var(--btn2); color:var(--help-text); font-size:10px; font-weight:700; cursor:help; position:relative; vertical-align:middle; }
+    .help:hover::after, .help:focus::after { content: attr(data-tip); position:absolute; left:20px; top:-6px; width:280px; background:var(--tip-bg); border:1px solid var(--cell-border); border-radius:6px; padding:8px 10px; font-size:11px; font-weight:400; line-height:1.45; color:var(--text); z-index:60; text-align:left; box-shadow:0 4px 14px rgba(0,0,0,0.5); }
     .banner { display:flex; align-items:center; gap:10px; padding:10px 20px; font-weight:600; font-size:14px; }
     .banner .dot { width:10px; height:10px; border-radius:50%; background:currentColor; flex:0 0 auto; }
-    .banner.stopped { background:#141c36; color:#93a2c8; }
-    .banner.starting { background:#12315a; color:#9fd0ff; }
-    .banner.streaming { background:#0d3524; color:#8ff0b4; }
-    .banner.degraded { background:#471c1c; color:#ffb9b9; }
+    .banner.stopped { background:var(--banner-stopped-bg); color:var(--banner-stopped-fg); }
+    .banner.starting { background:var(--banner-starting-bg); color:var(--banner-starting-fg); }
+    .banner.streaming { background:var(--banner-streaming-bg); color:var(--banner-streaming-fg); }
+    .banner.degraded { background:var(--banner-degraded-bg); color:var(--banner-degraded-fg); }
     .banner .err { font-weight:400; opacity:0.9; }
     button:disabled { opacity:0.45; cursor:not-allowed; }
     #toast { position:fixed; right:16px; bottom:16px; z-index:300; display:flex; flex-direction:column; gap:8px; }
     #toast .t { padding:10px 14px; border-radius:8px; font-size:13px; max-width:380px; box-shadow:0 6px 18px rgba(0,0,0,0.45); }
-    #toast .t.ok { background:#0d3524; color:#8ff0b4; border:1px solid #1d5c40; }
-    #toast .t.err { background:#471c1c; color:#ffb9b9; border:1px solid #7c2e2e; }
+    #toast .t.ok { background:var(--toast-ok-bg); color:var(--toast-ok-fg); border:1px solid var(--toast-ok-border); }
+    #toast .t.err { background:var(--toast-err-bg); color:var(--toast-err-fg); border:1px solid var(--toast-err-border); }
     .tabs button { padding:6px 10px; }
-    .tabs button.active { outline: 2px solid #7aa2ff; }
+    .tabs button.active { outline: 2px solid var(--accent); }
     @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
     @media (max-width: 640px) {
       header { padding: 12px; }
@@ -76,7 +102,13 @@
 <body>
   <header>
     <h1>Live Meteor Shower Tracker</h1>
-    <div class="muted">Local dashboard (127.0.0.1). Overlay: <code id="overlayUrl"></code> <button class="secondary" id="copyOverlay">Copy Overlay URL</button></div>
+    <div class="muted" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <span data-i18n="header.tagline">Local dashboard (127.0.0.1). Overlay:</span> <code id="overlayUrl"></code>
+      <button class="secondary" id="copyOverlay" data-i18n="copyOverlay">Copy Overlay URL</button>
+      <label data-i18n="lang.label" style="margin-inline-start:auto;">Language</label>
+      <select id="langSelect" title="Interface language"></select>
+      <button class="secondary" id="themeToggle" title="Toggle light/dark theme">🌙</button>
+    </div>
   </header>
   <div id="statusBanner" class="banner stopped">
     <span class="dot"></span>
@@ -85,53 +117,53 @@
   </div>
   <main>
     <section class="card" id="onboard" style="grid-column: 1 / -1;" hidden>
-      <h2>Getting started</h2>
+      <h2 data-i18n="onboard.title">Getting started</h2>
       <ol style="margin:8px 0 8px 18px; line-height:1.7;">
-        <li>Pick a source type below and enter a file path, stream URL, platform link, or camera name.</li>
-        <li>Press <b>Start</b> — the banner turns green when counting.</li>
-        <li>Watch detections land in <b>Events / history</b> (snapshot, clip, grid position); paste the overlay URL into OBS.</li>
+        <li data-i18n="onboard.step1">Pick a source type below and enter a file path, stream URL, platform link, or camera name.</li>
+        <li data-i18n="onboard.step2">Press Start — the banner turns green when counting.</li>
+        <li data-i18n="onboard.step3">Watch detections land in Events / history (snapshot, clip, grid position); paste the overlay URL into OBS.</li>
       </ol>
-      <div class="row"><button id="onboardDismiss" class="secondary">Don't show this again</button></div>
+      <div class="row"><button id="onboardDismiss" class="secondary" data-i18n="onboard.dismiss">Don't show this again</button></div>
     </section>
     <section class="card">
-      <h2>Counter / Overlay</h2>
+      <h2 data-i18n="counter.title">Counter / Overlay</h2>
       <div class="big" id="countText">Meteor#0</div>
       <div class="row">
         <button id="minus1">-1</button>
         <button id="plus1">+1</button>
         <input id="baseOffset" type="number" value="0" style="width:100px" />
-        <button id="setOffset" class="secondary">Set Starting Number</button>
-        <button id="reset" class="secondary">Reset</button>
+        <button id="setOffset" class="secondary" data-i18n="counter.setOffset">Set Starting Number</button>
+        <button id="reset" class="secondary" data-i18n="counter.reset">Reset</button>
       </div>
       <div class="row">
-        <label>Mode</label>
+        <label data-i18n="counter.mode">Mode</label>
         <select id="mode">
-          <option value="auto_with_undo">Auto (with undo)</option>
-          <option value="confirm_required">Confirm first</option>
+          <option value="auto_with_undo" data-i18n="counter.modeAuto">Auto (with undo)</option>
+          <option value="confirm_required" data-i18n="counter.modeConfirm">Confirm first</option>
         </select>
-        <label title="The text shown before the number. Just type it — the number is added automatically. Spaces and colons are kept exactly.">Label</label>
+        <label data-i18n="counter.label" data-i18n-title="counter.labelTip" title="The text shown before the number. Just type it — the number is added automatically. Spaces and colons are kept exactly.">Label</label>
         <input id="formatTemplate" value="Meteor#{count}" style="width:280px" oninput="updateLabelPreview()" />
-        <button id="saveConfig" class="secondary">Save</button>
+        <button id="saveConfig" class="secondary" data-i18n="counter.save">Save</button>
         <span class="muted" id="labelPreview" style="font-size:12px"></span>
       </div>
-      <div class="muted">Counter file: <code>data/meteor_count.txt</code></div>
-      <h3>Overlay preview</h3>
+      <div class="muted"><span data-i18n="counter.counterFile">Counter file:</span> <code>data/meteor_count.txt</code></div>
+      <h3 data-i18n="counter.preview">Overlay preview</h3>
       <div id="overlayPreview"><span id="overlayText">Meteor#0</span></div>
     </section>
 
     <section class="card">
-      <h2>Source / Control</h2>
+      <h2 data-i18n="source.title">Source / Control</h2>
       <div class="row tabs">
-        <button class="secondary active" data-tab="file">Video File</button>
-        <button class="secondary" data-tab="network">Stream / URL</button>
-        <button class="secondary" data-tab="platform">Platform URL</button>
-        <button class="secondary" data-tab="device">Local Camera / OBS Virtual Cam</button>
+        <button class="secondary active" data-tab="file" data-i18n="source.tabFile">Video File</button>
+        <button class="secondary" data-tab="network" data-i18n="source.tabNetwork">Stream / URL</button>
+        <button class="secondary" data-tab="platform" data-i18n="source.tabPlatform">Platform URL</button>
+        <button class="secondary" data-tab="device" data-i18n="source.tabDevice">Local Camera / OBS Virtual Cam</button>
       </div>
       <div class="row">
-        <input id="source" placeholder="File path / URL / device name" style="flex:1; min-width:260px" />
+        <input id="source" data-i18n-placeholder="source.placeholder" placeholder="File path / URL / device name" style="flex:1; min-width:260px" />
       </div>
       <div class="row">
-        <label>Provider</label>
+        <label data-i18n="source.provider">Provider</label>
         <select id="provider">
           <option value="default">default</option>
           <option value="cpu">cpu</option>
@@ -139,19 +171,19 @@
           <option value="cuda:0">cuda:0</option>
           <option value="coreml">coreml</option>
         </select>
-        <label>Confidence</label>
+        <label data-i18n="source.confidence">Confidence</label>
         <input id="confidence" type="number" min="0" max="1" step="0.05" value="0.5" style="width:90px" />
-        <label><input type="checkbox" id="motionGuard" checked /> Motion guard <span class="help" data-tip="Suppresses false 'meteors' while the CAMERA itself moves (pan/tilt/zoom/shake make every star look like a streak). Real meteors are still counted. Leave ON for handheld or PTZ cameras.">?</span></label>
-        <label>Clip quality</label>
-        <select id="clipQuality" title="Low = working-resolution clips (cheap, for verifying counts). 2K / 4K = source-resolution frames capped at 1440p/2160p (never upscaled) for sharp highlight edits. Detection speed is unaffected.">
-          <option value="low" selected>Low (counting)</option>
+        <label><input type="checkbox" id="motionGuard" checked /> <span data-i18n="source.motionGuard">Motion guard</span> <span class="help" data-i18n-tip="source.motionGuardTip" data-tip="Suppresses false 'meteors' while the CAMERA itself moves (pan/tilt/zoom/shake make every star look like a streak). Real meteors are still counted. Leave ON for handheld or PTZ cameras.">?</span></label>
+        <label data-i18n="source.clipQuality">Clip quality</label>
+        <select id="clipQuality" data-i18n-title="source.clipQualityTip" title="Low = working-resolution clips (cheap, for verifying counts). 2K / 4K = source-resolution frames capped at 1440p/2160p (never upscaled) for sharp highlight edits. Detection speed is unaffected.">
+          <option value="low" selected data-i18n="source.clipLow">Low (counting)</option>
           <option value="2k">2K</option>
           <option value="4k">4K</option>
         </select>
       </div>
       <div class="row">
-        <label title="Fixes YouTube 'Sign in to confirm you're not a bot' errors. Uses your logged-in browser session; cookie values are never logged or saved.">Browser cookies</label>
-        <input id="cookiesBrowser" list="browserList" placeholder="chrome / edge / firefox / brave / ..." style="width:230px" autocomplete="off" />
+        <label data-i18n="source.cookies" data-i18n-title="source.cookiesTip" title="Fixes YouTube 'Sign in to confirm you're not a bot' errors. Uses your logged-in browser session; cookie values are never logged or saved.">Browser cookies</label>
+        <input id="cookiesBrowser" list="browserList" data-i18n-placeholder="source.cookiesPlaceholder" placeholder="chrome / edge / firefox / brave / ..." style="width:230px" autocomplete="off" />
         <datalist id="browserList">
           <option value="chrome"></option>
           <option value="edge"></option>
@@ -164,18 +196,18 @@
           <option value="safari"></option>
           <option value="whales"></option>
         </datalist>
-        <span class="muted" style="font-size:11px">(optional — for YouTube/TikTok "not a bot" blocks)</span>
+        <span class="muted" style="font-size:11px" data-i18n="source.cookiesHint">(optional — for YouTube/TikTok "not a bot" blocks)</span>
       </div>
       <div class="row">
-        <button id="startBtn">Start</button>
-        <button id="stopBtn" class="danger">Stop</button>
+        <button id="startBtn" data-i18n="source.start">Start</button>
+        <button id="stopBtn" class="danger" data-i18n="source.stop">Stop</button>
       </div>
       <div class="row">
-        <input id="profileName" placeholder="profile name" style="width:150px" />
+        <input id="profileName" data-i18n-placeholder="source.profileName" placeholder="profile name" style="width:150px" />
         <select id="profileSelect" style="min-width:150px"></select>
-        <button id="saveProfileBtn" class="secondary">Save</button>
-        <button id="loadProfileBtn" class="secondary">Load</button>
-        <button id="deleteProfileBtn" class="danger">Delete</button>
+        <button id="saveProfileBtn" class="secondary" data-i18n="source.save">Save</button>
+        <button id="loadProfileBtn" class="secondary" data-i18n="source.load">Load</button>
+        <button id="deleteProfileBtn" class="danger" data-i18n="source.delete">Delete</button>
         <span id="profilePreview" class="muted" style="font-size:12px"></span>
       </div>
       <p class="muted" id="health">Health: loading...</p>
@@ -183,57 +215,56 @@
     </section>
 
     <section class="card" style="grid-column: 1 / -1;">
-      <h2>Overlay style</h2>
+      <h2 data-i18n="style.title">Overlay style</h2>
       <div class="row" style="margin:4px 0;">
-        <label>Schemes</label>
+        <label data-i18n="style.schemes">Schemes</label>
         <span id="schemeRow" style="display:flex;gap:6px;flex-wrap:wrap;"></span>
       </div>
       <div class="row">
-        <label>Font</label>
+        <label data-i18n="style.font">Font</label>
         <select id="ovFont"></select>
-        <input id="ovFontCustom" placeholder="or type any installed font" style="width:190px" />
-        <label title="Click to open your system color wheel">Text</label>
+        <input id="ovFontCustom" data-i18n-placeholder="style.fontCustom" placeholder="or type any installed font" style="width:190px" />
+        <label data-i18n="style.text" data-i18n-title="style.colorTip" title="Click to open your system color wheel">Text</label>
         <input type="color" id="ovColor" value="#ffffff" style="width:44px;height:34px;padding:2px" />
-        <label title="Click to open your system color wheel">Glow</label>
+        <label data-i18n="style.glow" data-i18n-title="style.colorTip" title="Click to open your system color wheel">Glow</label>
         <input type="color" id="ovGlow" value="#4f8cff" style="width:44px;height:34px;padding:2px" />
-        <label title="Glow effect strength">Effect</label>
+        <label data-i18n="style.effect" title="Glow effect strength">Effect</label>
         <select id="ovGlowLevel">
           <option value="off">off</option>
           <option value="small">small</option>
           <option value="medium" selected>medium</option>
           <option value="heavy">heavy</option>
         </select>
-        <label>Size</label>
+        <label data-i18n="style.size">Size</label>
         <input id="ovSize" type="number" min="8" max="400" value="48" style="width:80px" />
-        <label>Align</label>
+        <label data-i18n="style.align">Align</label>
         <select id="ovAlign">
           <option value="left">left</option>
           <option value="center">center</option>
           <option value="right">right</option>
         </select>
-        <label><input type="checkbox" id="ovAnimate" checked /> Animate</label>
-        <button id="saveStyleBtn" class="secondary">Save style</button>
+        <label><input type="checkbox" id="ovAnimate" checked /> <span data-i18n="style.animate">Animate</span></label>
+        <button id="saveStyleBtn" class="secondary" data-i18n="style.save">Save style</button>
       </div>
       <div class="muted" style="font-size:12px">
-        Color boxes open your system color wheel on click. Saving updates the OBS overlay live (no restart).
-        URL params still override: <code>?color=&amp;glow=&amp;glow_level=&amp;font=&amp;size=&amp;align=</code>
+        <span data-i18n="style.hint">Color boxes open your system color wheel on click. Saving updates the OBS overlay live (no restart). URL params still override:</span> <code>?color=&amp;glow=&amp;glow_level=&amp;font=&amp;size=&amp;align=</code>
       </div>
     </section>
 
     <section class="card" style="grid-column: 1 / -1;">
-      <h2>Exclusion mask <span class="muted" style="font-size:12px;font-weight:400">(paint out trees/roofs/lights that cause false counts — applies live while running)</span></h2>
+      <h2><span data-i18n="mask.title">Exclusion mask</span> <span class="muted" style="font-size:12px;font-weight:400" data-i18n="mask.subtitle">(paint out trees/roofs/lights that cause false counts — applies live while running)</span></h2>
       <div class="row" style="margin:4px 0;">
-        <button id="maskFromSnap" class="secondary">Use latest snapshot</button>
-        <label>or open image</label>
+        <button id="maskFromSnap" class="secondary" data-i18n="mask.useSnap">Use latest snapshot</button>
+        <label data-i18n="mask.orOpen">or open image</label>
         <input type="file" id="maskFile" accept="image/*" />
-        <label>Brush</label>
+        <label data-i18n="mask.brush">Brush</label>
         <input type="range" id="maskBrush" min="4" max="80" value="24" />
-        <button id="maskPaintBtn" class="secondary">Paint exclude</button>
-        <button id="maskEraseBtn" class="secondary">Erase</button>
-        <button id="maskUndoBtn" class="secondary">Undo</button>
-        <button id="maskClearBtn" class="secondary">Clear</button>
-        <button id="maskSaveBtn" class="secondary">Save mask</button>
-        <button id="maskDeleteBtn" class="danger">Delete mask</button>
+        <button id="maskPaintBtn" class="secondary" data-i18n="mask.paint">Paint exclude</button>
+        <button id="maskEraseBtn" class="secondary" data-i18n="mask.erase">Erase</button>
+        <button id="maskUndoBtn" class="secondary" data-i18n="mask.undo">Undo</button>
+        <button id="maskClearBtn" class="secondary" data-i18n="mask.clear">Clear</button>
+        <button id="maskSaveBtn" class="secondary" data-i18n="mask.save">Save mask</button>
+        <button id="maskDeleteBtn" class="danger" data-i18n="mask.delete">Delete mask</button>
         <span id="maskStatus" class="muted"></span>
       </div>
       <div id="maskCanvasWrap" style="position:relative; display:inline-block; max-width:100%; border:1px solid #3a4a7a; border-radius:8px; overflow:hidden;">
@@ -242,17 +273,16 @@
         <canvas id="maskCursor" style="position:absolute; left:0; top:0; pointer-events:none;"></canvas>
       </div>
       <div class="muted" style="font-size:12px">
-        Load a picture (latest snapshot or any image), paint the areas that should NEVER count, then Save mask.
-        Painted areas are stored as black = excluded (MetDetPy mask convention).
-        <b>Saving or deleting applies live within ~1 second — no restart needed.</b>
+        <span data-i18n="mask.hint1">Load a picture (latest snapshot or any image), paint the areas that should NEVER count, then Save mask. Painted areas are stored as black = excluded (MetDetPy mask convention).</span>
+        <b data-i18n="mask.hintBold">Saving or deleting applies live within ~1 second — no restart needed.</b>
       </div>
     </section>
 
     <section class="card" style="grid-column: 1 / -1;">
-      <h2>Detection map <span class="muted" style="font-size:12px;font-weight:400">(where in the frame each streak was seen — click a cell to filter events)</span></h2>
+      <h2><span data-i18n="map.title">Detection map</span> <span class="muted" style="font-size:12px;font-weight:400" data-i18n="map.subtitle">(where in the frame each streak was seen — click a cell to filter events)</span></h2>
       <div class="row" style="margin:4px 0;">
-        <label><input type="checkbox" id="toggleHighlight" checked /> Cell highlighting</label>
-        <label><input type="checkbox" id="toggleHotZones" /> Hot zones (most active cells)</label>
+        <label><input type="checkbox" id="toggleHighlight" checked /> <span data-i18n="map.highlight">Cell highlighting</span></label>
+        <label><input type="checkbox" id="toggleHotZones" /> <span data-i18n="map.hot">Hot zones (most active cells)</span></label>
         <span class="muted" id="hotZoneList"></span>
       </div>
       <div id="gridMap"></div>
@@ -260,16 +290,16 @@
     </section>
 
     <section class="card" style="grid-column: 1 / -1;">
-      <h2>Events / history</h2>
+      <h2 data-i18n="events.title">Events / history</h2>
       <div class="row" style="margin:4px 0;">
         <button id="deleteSelectedBtn" class="danger">Delete selected (0)</button>
-        <button id="clearHistoryBtn" class="danger">Clear history</button>
-        <span class="muted" style="font-size:12px">History is grouped by date (each stream start adds a run folder under the date). Clear a date, selected rows, or everything.</span>
+        <button id="clearHistoryBtn" class="danger" data-i18n="events.clearHistory">Clear history</button>
+        <span class="muted" style="font-size:12px" data-i18n="events.hint">History is grouped by date (each stream start adds a run folder under the date). Clear a date, selected rows, or everything.</span>
       </div>
       <div style="overflow-x:auto;">
       <table>
-        <thead><tr><th></th><th>Detected (UTC)</th><th>Video time</th><th>Position</th><th>Status</th><th>Confidence</th><th>Frame</th><th>Source</th><th>Snapshot</th><th>Actions</th></tr></thead>
-        <tbody id="eventsBody"><tr><td colspan="10" class="muted">No events yet.</td></tr></tbody>
+        <thead><tr><th></th><th data-i18n="events.thDetected">Detected (UTC)</th><th data-i18n="events.thVideoTime">Video time</th><th data-i18n="events.thPosition">Position</th><th data-i18n="events.thStatus">Status</th><th data-i18n="events.thConfidence">Confidence</th><th data-i18n="events.thFrame">Frame</th><th data-i18n="events.thSource">Source</th><th data-i18n="events.thSnapshot">Snapshot</th><th data-i18n="events.thActions">Actions</th></tr></thead>
+        <tbody id="eventsBody"><tr><td colspan="10" class="muted" data-i18n="events.empty">No events yet.</td></tr></tbody>
       </table>
       </div>
     </section>
@@ -277,7 +307,7 @@
   <div id="toast"></div>
   <div class="lightbox" id="lightbox" hidden>
     <div class="lb-inner">
-      <button class="lb-close" id="lbClose" title="Close">✕</button>
+      <button class="lb-close" id="lbClose" data-i18n-title="lb.close" title="Close">✕</button>
       <video id="lbVideo" controls hidden style="max-width:92vw; max-height:60vh; border-radius:8px; border:1px solid #3a4a7a; display:block; margin:0 auto 10px; background:#000;"></video>
       <div class="lb-imgwrap">
         <img id="lbImg" alt="detection snapshot" />
@@ -299,6 +329,75 @@
       wrap.appendChild(t);
       setTimeout(() => { try { t.remove(); } catch {} }, 4200);
     }
+
+    // ---- i18n ----
+    let I18N = { languages: [{ code: 'en', name: 'English', dir: 'ltr' }], translations: { en: {} } };
+    let LANG = 'en';
+    function t(key, vars) {
+      const dict = (I18N.translations || {})[LANG] || {};
+      const en = (I18N.translations || {}).en || {};
+      let str = dict[key] != null ? dict[key] : en[key];
+      if (str == null) str = key;
+      if (vars) for (const k of Object.keys(vars)) str = str.split('{' + k + '}').join(String(vars[k]));
+      return str;
+    }
+    function applyI18n() {
+      const meta = (I18N.languages || []).find((l) => l.code === LANG) || { dir: 'ltr' };
+      document.documentElement.lang = LANG;
+      document.documentElement.dir = meta.dir || 'ltr';
+      document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.getAttribute('data-i18n')); });
+      document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.getAttribute('data-i18n-title')); });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.getAttribute('data-i18n-placeholder')); });
+      document.querySelectorAll('[data-i18n-tip]').forEach((el) => { el.setAttribute('data-tip', t(el.getAttribute('data-i18n-tip'))); });
+      updateDeleteSelectedLabel();
+      updateLabelPreview();
+      updateProfilePreview();
+      try { maskRefreshStatus(); } catch {}
+      renderGrid();
+      renderEvents(lastEvents);
+      refresh();
+    }
+    async function initI18n() {
+      try {
+        const r = await fetch('/i18n.json');
+        I18N = await r.json();
+      } catch { /* keep English fallback */ }
+      let saved = 'en';
+      try { saved = localStorage.getItem('meteortrack.lang') || 'en'; } catch {}
+      LANG = (I18N.languages || []).some((l) => l.code === saved) ? saved : 'en';
+      const sel = document.getElementById('langSelect');
+      sel.innerHTML = '';
+      for (const l of I18N.languages || []) {
+        const o = document.createElement('option');
+        o.value = l.code;
+        o.textContent = l.name;
+        sel.appendChild(o);
+      }
+      sel.value = LANG;
+      sel.onchange = () => {
+        LANG = sel.value;
+        try { localStorage.setItem('meteortrack.lang', LANG); } catch {}
+        applyI18n();
+      };
+      applyI18n();
+    }
+
+    // ---- theme ----
+    (function initTheme() {
+      const btn = document.getElementById('themeToggle');
+      let theme = 'dark';
+      try { theme = localStorage.getItem('meteortrack.theme') || 'dark'; } catch {}
+      const apply = (th) => {
+        document.documentElement.setAttribute('data-theme', th);
+        btn.textContent = th === 'dark' ? '🌙' : '☀️';
+      };
+      apply(theme);
+      btn.onclick = () => {
+        theme = theme === 'dark' ? 'light' : 'dark';
+        try { localStorage.setItem('meteortrack.theme', theme); } catch {}
+        apply(theme);
+      };
+    })();
 
     (function initOnboard() {
       const ob = document.getElementById('onboard');
@@ -432,8 +531,8 @@
         }
       }
       document.getElementById('lbCap').textContent =
-        'Position ' + (cellLabel || '?') + '  ·  video time ' + fmtVideoTime(e) +
-        '  ·  confidence ' + (e.confidence ?? '-') + '  ·  ' + (e.occurred_at_utc || '');
+        t('lb.position') + ' ' + (cellLabel || '?') + '  ·  ' + t('lb.videoTime') + ' ' + fmtVideoTime(e) +
+        '  ·  ' + t('lb.confidence') + ' ' + (e.confidence ?? '-') + '  ·  ' + (e.occurred_at_utc || '');
       lightbox.hidden = false;
     }
 
@@ -474,7 +573,7 @@
           const div = document.createElement('div');
           div.className = 'gridCell' + (gridFilter === label ? ' active' : '');
           if (!gridPrefs.highlight) {
-            div.style.background = '#0b1020';
+            div.style.background = 'var(--cell-bg)';
           } else if (gridPrefs.hot && maxCount > 0 && (cell.count || 0) > 0) {
             div.style.background = heatColor(cell.count / maxCount);
           } else {
@@ -497,15 +596,17 @@
       const hotList = document.getElementById('hotZoneList');
       if (gridPrefs.hot && cellsWithCounts.length) {
         const ranked = cellsWithCounts.slice().sort((a, b) => b.count - a.count).slice(0, 5);
-        hotList.textContent = 'Most active: ' + ranked.map(c => c.label + ' (' + c.count + ')').join(' · ');
+        hotList.textContent = t('map.mostActive') + ranked.map(c => c.label + ' (' + c.count + ')').join(' · ');
       } else {
         hotList.textContent = '';
       }
       const total = (gridData.cells || []).reduce((a, c) => a + (c.count || 0), 0);
       document.getElementById('gridInfo').textContent =
-        'Grid: ' + gridData.rows + 'x' + gridData.cols + ' | located: ' + total +
-        ' | no geometry: ' + (gridData.unlocated || 0) +
-        (gridFilter ? ' | filtering cell ' + gridFilter + ' (click again to clear)' : '');
+        t('map.gridInfo', {
+          rows: gridData.rows, cols: gridData.cols, located: total,
+          unlocated: (gridData.unlocated || 0),
+          filter: gridFilter ? ' | filtering cell ' + gridFilter + ' (click again to clear)' : '',
+        });
     }
 
     document.getElementById('toggleHighlight').checked = !!gridPrefs.highlight;
@@ -518,7 +619,7 @@
 
     function updateDeleteSelectedLabel() {
       const b = document.getElementById('deleteSelectedBtn');
-      if (b) b.textContent = 'Delete selected (' + selectedIds.size + ')';
+      if (b) b.textContent = t('events.deleteSelected', { n: selectedIds.size });
     }
 
     function renderEvents(items) {
@@ -533,7 +634,7 @@
       body.innerHTML = '';
       updateDeleteSelectedLabel();
       if (!shown.length) {
-        body.innerHTML = '<tr><td colspan="10" class="muted">' + (gridFilter ? 'No events in cell ' + gridFilter + '.' : 'No events yet.') + '</td></tr>';
+        body.innerHTML = '<tr><td colspan="10" class="muted">' + (gridFilter ? t('events.emptyCell', { cell: gridFilter }) : t('events.empty')) + '</td></tr>';
         return;
       }
       const countsByDate = new Map();
@@ -555,12 +656,12 @@
           htd.appendChild(document.createTextNode('  (' + (countsByDate.get(d) || 0) + ' events) '));
           const clr = document.createElement('button');
           clr.className = 'danger';
-          clr.textContent = 'Clear this date';
+          clr.textContent = t('events.clearDate');
           clr.onclick = async () => {
-            if (!confirm('Delete ALL events recorded on ' + d + '?')) return;
+            if (!confirm(t('confirm.clearDate', { date: d }))) return;
             await api('/api/history/date/' + encodeURIComponent(d), { method: 'DELETE' });
             selectedIds.clear();
-            showToast('Cleared ' + d + '.', 'ok');
+            showToast(t('toast.clearedDate', { date: d }), 'ok');
             refresh();
           };
           htd.appendChild(clr);
@@ -592,12 +693,12 @@
           } else { snapTd.textContent = '-'; }
           tr.appendChild(snapTd);
           const actionTd = document.createElement('td');
-          const cBtn = document.createElement('button'); cBtn.textContent='Confirm'; cBtn.className='secondary'; cBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/confirm', {method:'POST'}); refresh(); };
-          const rBtn = document.createElement('button'); rBtn.textContent='Reject'; rBtn.className='danger'; rBtn.style.marginLeft='6px'; rBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/reject', {method:'POST'}); refresh(); };
-          const dBtn = document.createElement('button'); dBtn.textContent='Delete'; dBtn.className='danger'; dBtn.style.marginLeft='6px'; dBtn.onclick = async ()=>{ if (!confirm('Delete this event from history?')) return; await api('/api/events/' + e.event_id, {method:'DELETE'}); selectedIds.delete(e.event_id); showToast('Event deleted.', 'ok'); refresh(); };
+          const cBtn = document.createElement('button'); cBtn.textContent=t('events.confirm'); cBtn.className='secondary'; cBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/confirm', {method:'POST'}); refresh(); };
+          const rBtn = document.createElement('button'); rBtn.textContent=t('events.reject'); rBtn.className='danger'; rBtn.style.marginLeft='6px'; rBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/reject', {method:'POST'}); refresh(); };
+          const dBtn = document.createElement('button'); dBtn.textContent=t('events.delete'); dBtn.className='danger'; dBtn.style.marginLeft='6px'; dBtn.onclick = async ()=>{ if (!confirm(t('confirm.deleteEvent'))) return; await api('/api/events/' + e.event_id, {method:'DELETE'}); selectedIds.delete(e.event_id); showToast(t('toast.eventDeleted'), 'ok'); refresh(); };
           actionTd.appendChild(cBtn); actionTd.appendChild(rBtn); actionTd.appendChild(dBtn);
           if (e.clip_path) {
-            const vBtn = document.createElement('button'); vBtn.textContent='▶ clip'; vBtn.className='secondary'; vBtn.style.marginLeft='6px'; vBtn.onclick = () => openLightbox(e);
+            const vBtn = document.createElement('button'); vBtn.textContent=t('events.clip'); vBtn.className='secondary'; vBtn.style.marginLeft='6px'; vBtn.onclick = () => openLightbox(e);
             actionTd.appendChild(vBtn);
           }
           tr.appendChild(actionTd);
@@ -607,18 +708,18 @@
 
     document.getElementById('deleteSelectedBtn').onclick = async () => {
       if (!selectedIds.size) return;
-      if (!confirm('Delete ' + selectedIds.size + ' selected event(s)?')) return;
+      if (!confirm(t('confirm.deleteSelected', { n: selectedIds.size }))) return;
       await api('/api/history/delete', { method: 'POST', body: JSON.stringify({ ids: Array.from(selectedIds) }) });
       selectedIds.clear();
-      showToast('Deleted selected events.', 'ok');
+      showToast(t('toast.deletedSelected'), 'ok');
       refresh();
     };
 
     async function refresh() {
       const h = await api('/api/health');
-      document.getElementById('health').textContent = 'Health: ' + (h.status || '') + ' | ingest=' + (h.ingest_state || '') + ' | provider=' + ((h.provider||{}).selected || 'n/a') + ' | ' + (h.last_error || '');
+      document.getElementById('health').textContent = t('status.health') + (h.status || '') + ' | ingest=' + (h.ingest_state || '') + ' | provider=' + ((h.provider||{}).selected || 'n/a') + ' | ' + (h.last_error || '');
       const s = await api('/api/stream/status');
-      document.getElementById('statusLine').textContent = 'Status: ' + (s.running ? 'running' : 'stopped') + ' | ' + ((s.health||{}).ingest_state || '');
+      document.getElementById('statusLine').textContent = t('status.status') + (s.running ? t('status.running') : t('status.stopped')) + ' | ' + ((s.health||{}).ingest_state || '');
       // Status banner + button state (the at-a-glance truth).
       const st = (s.health || {}).ingest_state || h.ingest_state || 'STOPPED';
       const degraded = h.status === 'degraded' || !!h.last_error;
@@ -626,7 +727,7 @@
       const banner = document.getElementById('statusBanner');
       banner.className = 'banner ' + cls;
       document.getElementById('bannerText').textContent =
-        st === 'STREAMING' ? 'LIVE — counting meteors' : st === 'STOPPED' ? 'Stopped' : st + '…';
+        st === 'STREAMING' ? t('banner.streaming') : st === 'STOPPED' ? t('banner.stopped') : t('banner.state', { state: st });
       document.getElementById('bannerErr').textContent = h.last_error ? '— ' + h.last_error : '';
       document.getElementById('startBtn').disabled = !!s.running;
       document.getElementById('stopBtn').disabled = !s.running;
@@ -640,9 +741,9 @@
     }
 
     document.getElementById('clearHistoryBtn').onclick = async () => {
-      if (!confirm('Clear ALL event history and reset the auto-count?')) return;
+      if (!confirm(t('confirm.clearHistory'))) return;
       await api('/api/history', {method:'DELETE'});
-      showToast('History cleared.', 'ok');
+      showToast(t('toast.historyCleared'), 'ok');
       refresh();
     };
 
@@ -747,7 +848,7 @@
     document.getElementById('saveStyleBtn').onclick = async () => {
       const r = await api('/api/overlay/style', {method:'PUT', body: JSON.stringify(currentOverlayStyle())});
       if (r && r.detail) { showToast(String(r.detail), 'err'); return; }
-      showToast('Overlay style saved — OBS updates live.', 'ok');
+      showToast(t('toast.styleSaved'), 'ok');
     };
     for (const id of ['ovFont','ovFontCustom','ovColor','ovGlow','ovGlowLevel','ovSize','ovAlign','ovAnimate']) {
       document.getElementById(id).addEventListener('input', applyPreviewStyle);
@@ -864,17 +965,17 @@
         const d = await api('/api/events?limit=1');
         const items = d.items || [];
         if (!items.length || !items[0].snapshot_path) {
-          showToast('No snapshots yet — run the tracker first, or open an image file.', 'err');
+          showToast(t('toast.noSnap'), 'err');
           return;
         }
         const name = String(items[0].snapshot_path).split(/[/\\]/).pop();
         const r = await fetch('/api/snapshots/' + encodeURIComponent(name));
-        if (!r.ok) { showToast('Snapshot not found on disk.', 'err'); return; }
+        if (!r.ok) { showToast(t('toast.snapMissing'), 'err'); return; }
         const blob = await r.blob();
         const img = new Image();
         img.onload = () => maskSetBackground(img);
         img.src = URL.createObjectURL(blob);
-      } catch { showToast('Could not load latest snapshot.', 'err'); }
+      } catch { showToast(t('toast.snapLoadFail'), 'err'); }
     };
     document.getElementById('maskFile').onchange = (ev) => {
       const f = ev.target.files && ev.target.files[0];
@@ -888,12 +989,12 @@
       try {
         const s = await api('/api/mask');
         document.getElementById('maskStatus').textContent =
-          s.active ? 'Mask ACTIVE — applied live (no restart needed).' : 'No mask saved.';
+          s.active ? t('mask.active') : t('mask.inactive');
       } catch {}
     }
     document.getElementById('maskSaveBtn').onclick = async () => {
       if (!maskHasBackground) {
-        showToast('Load a picture first (latest snapshot or open image).', 'err');
+        showToast(t('toast.maskNoPic'), 'err');
         return;
       }
       // Build the mask: white = keep, black = exclude (painted alpha).
@@ -918,16 +1019,52 @@
         body: JSON.stringify({ png_base64: off.toDataURL('image/png') }),
       });
       if (r && r.detail) { showToast(String(r.detail), 'err'); return; }
-      showToast('Mask saved — applies live.', 'ok');
+      showToast(t('toast.maskSaved'), 'ok');
       maskRefreshStatus();
     };
     document.getElementById('maskDeleteBtn').onclick = async () => {
-      if (!confirm('Delete the saved exclusion mask?')) return;
+      if (!confirm(t('confirm.deleteMask'))) return;
       await api('/api/mask', { method: 'DELETE' });
-      showToast('Mask deleted.', 'ok');
+      showToast(t('toast.maskDeleted'), 'ok');
       maskRefreshStatus();
     };
     maskRefreshStatus();
+
+    // ---- drag & drop ----
+    function dndGuessTab(text) {
+      const low = text.toLowerCase();
+      if (/(youtube\.com|youtu\.be|twitch\.tv|kick\.com|tiktok\.com)/.test(low)) return 'platform';
+      if (/^(rtsp|rtsps|rtmp|rtmps|srt|udp|https?|file):\/\//.test(low) || /\.(m3u8|flv|mp4|mkv|avi|mov|ts|webm)(\?|$)/.test(low)) return 'network';
+      return 'file';
+    }
+    document.addEventListener('dragover', (ev) => { ev.preventDefault(); });
+    document.addEventListener('drop', (ev) => {
+      ev.preventDefault();
+      const dt = ev.dataTransfer;
+      if (!dt) return;
+      const files = dt.files || [];
+      if (files.length) {
+        const f = files[0];
+        if ((f.type || '').startsWith('image/')) {
+          const img = new Image();
+          img.onload = () => maskSetBackground(img);
+          img.src = URL.createObjectURL(f);
+          showToast(t('toast.imageLoaded', { name: f.name }), 'ok');
+          return;
+        }
+        // Browsers never expose real filesystem paths to web pages; the honest
+        // path for local videos is run.bat / the desktop shortcut (argv).
+        showToast(t('toast.dndVideoHint'), 'err');
+        return;
+      }
+      const text = (dt.getData('text/uri-list') || dt.getData('text/plain') || '').trim();
+      if (text) {
+        document.getElementById('source').value = text;
+        sourceType = dndGuessTab(text);
+        syncTabs();
+        showToast(t('toast.dndSource'), 'ok');
+      }
+    });
 
     document.getElementById('startBtn').onclick = async () => {
       const cb = document.getElementById('cookiesBrowser').value.trim();
@@ -937,10 +1074,10 @@
       if (r && r.detail) {
         showToast(String(r.detail), 'err');
       } else {
-        showToast('Starting stream…', 'ok');
+        showToast(t('toast.starting'), 'ok');
         const banner = document.getElementById('statusBanner');
         banner.className = 'banner starting';
-        document.getElementById('bannerText').textContent = 'Starting…';
+        document.getElementById('bannerText').textContent = t('banner.starting');
         document.getElementById('bannerErr').textContent = '';
         document.getElementById('startBtn').disabled = true;
       }
@@ -949,17 +1086,17 @@
     document.getElementById('stopBtn').onclick = async () => {
       const r = await api('/api/stream/stop', {method:'POST'});
       if (r && r.detail) showToast(String(r.detail), 'err');
-      else showToast('Stopping…', 'ok');
+      else showToast(t('toast.stopping'), 'ok');
       refresh();
     };
     document.getElementById('saveProfileBtn').onclick = async () => {
       const name = document.getElementById('profileName').value.trim() || document.getElementById('profileSelect').value;
-      if (!name) { showToast('Type a profile name first.', 'err'); return; }
+      if (!name) { showToast(t('toast.profileNamed'), 'err'); return; }
       const r = await api('/api/profiles/' + encodeURIComponent(name), { method: 'PUT', body: JSON.stringify(currentProfile()) });
       if (r && r.detail) { showToast(String(r.detail), 'err'); return; }
       await refreshProfiles();
       document.getElementById('profileSelect').value = name;
-      showToast('Profile "' + name + '" saved.', 'ok');
+      showToast(t('toast.profileSaved', { name: name }), 'ok');
       updateProfilePreview();
     };
     document.getElementById('loadProfileBtn').onclick = async () => {
@@ -969,15 +1106,15 @@
       profilesCache = d.profiles || {};
       const p = (d.profiles || {})[name];
       applyProfile(p);
-      if (p) showToast('Loaded "' + name + '".', 'ok');
+      if (p) showToast(t('toast.profileLoaded', { name: name }), 'ok');
     };
     document.getElementById('deleteProfileBtn').onclick = async () => {
       const name = document.getElementById('profileSelect').value;
       if (!name) return;
-      if (!confirm('Delete profile "' + name + '"?')) return;
+      if (!confirm(t('confirm.deleteProfile', { name: name }))) return;
       await api('/api/profiles/' + encodeURIComponent(name), { method: 'DELETE' });
       await refreshProfiles();
-      showToast('Deleted "' + name + '".', 'ok');
+      showToast(t('toast.profileDeleted', { name: name }), 'ok');
     };
     document.getElementById('profileSelect').addEventListener('change', updateProfilePreview);
     document.getElementById('plus1').onclick = async () => { await api('/api/counter/adjust', {method:'POST', body: JSON.stringify({delta:1})}); refresh(); };
@@ -986,13 +1123,13 @@
     document.getElementById('reset').onclick = async () => { await api('/api/counter/reset', {method:'POST', body: JSON.stringify({})}); refresh(); };
     function updateLabelPreview() {
       const v = document.getElementById('formatTemplate').value;
-      document.getElementById('labelPreview').textContent = 'Preview: ' + v.replace(/\{count\}|#{2,}/g, '42');
+      document.getElementById('labelPreview').textContent = t('label.previewPrefix') + v.replace(/\{count\}|#{2,}/g, '42');
     }
     updateLabelPreview();
     document.getElementById('saveConfig').onclick = async () => {
       const r = await api('/api/counter/config', {method:'PATCH', body: JSON.stringify({counting_mode: document.getElementById('mode').value, format_template: document.getElementById('formatTemplate').value})});
       if (r && r.detail) showToast(String(r.detail), 'err');
-      else showToast('Counter settings saved.', 'ok');
+      else showToast(t('toast.counterSaved'), 'ok');
       refresh();
     };
 
@@ -1003,6 +1140,17 @@
       ws.onclose = () => setTimeout(connectWs, 1000);
       ws.onerror = () => { try { ws.close(); } catch {} };
     }
+    (async function prefillInitialSource() {
+      try {
+        const d = await api('/api/initial-source');
+        if (d && d.source && !document.getElementById('source').value) {
+          document.getElementById('source').value = d.source;
+          sourceType = d.source_type || 'file';
+          syncTabs();
+        }
+      } catch {}
+    })();
+    initI18n();
     refreshProfiles();
     refresh(); connectWs(); setInterval(refresh, 5000);
   </script>

@@ -16,12 +16,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--data-dir", default="data")
     p.add_argument("--snapshots-dir", default="snapshots")
     p.add_argument("--overlay-only-port", type=int, default=None, help="Optional read-only overlay listener port")
+    p.add_argument("--source", default=None, help="Pre-fill source (e.g. path dragged onto run.bat)")
+    p.add_argument("--source-type", default=None, choices=["file", "network", "platform", "device"], help="Source type for --source")
     return p
 
 
 async def _serve(args: argparse.Namespace) -> None:
     broadcaster = WSBroadcaster()
-    app = create_app(data_dir=args.data_dir, snapshots_dir=args.snapshots_dir, broadcaster=broadcaster)
+    app = create_app(
+        data_dir=args.data_dir,
+        snapshots_dir=args.snapshots_dir,
+        broadcaster=broadcaster,
+        initial_source=args.source,
+        initial_source_type=args.source_type,
+    )
     servers: list[uvicorn.Server] = []
 
     main_config = uvicorn.Config(app, host=args.host, port=args.port, log_level="info")

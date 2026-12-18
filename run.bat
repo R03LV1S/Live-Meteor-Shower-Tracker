@@ -46,7 +46,10 @@ if errorlevel 1 (
 )
 
 rem --- 3) Adaptive pipeline: detect hardware, install deps, start server, open browser ---
-uv run python -m meteortrack.bootstrap --serve --port 8765 %*
+rem A dragged file (or path) as first arg becomes the pre-filled source.
+set "LMST_EXTRA=%*"
+if not "%~1"=="" set "LMST_EXTRA=--source %~1"
+uv run python -m meteortrack.bootstrap --serve --port 8765 %LMST_EXTRA%
 if errorlevel 1 (
   echo.
   echo [error] The tracker stopped with an error. Please screenshot this window for help.
