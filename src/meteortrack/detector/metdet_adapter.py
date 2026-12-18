@@ -454,6 +454,97 @@ def _save_snapshot_png(
     return str(out_path) if ok else None
 
 
+def _clip_name_for(ev: dict[str, Any]) -> str:
+    t_ms = ev.get("t_ms")
+    if isinstance(t_ms, int) and t_ms >= 0:
+        total_s, ms = divmod(t_ms, 1000)
+        h, rem = divmod(total_s, 3600)
+        m, sec = divmod(rem, 60)
+        return f"t{h:02d}h{m:02d}m{sec:02d}s{ms:03d}ms-{ev['event_id'][:8]}.mp4"
+    return f"{ev['event_id']}.mp4"
+
+
+def _encode_clip(frames: list[tuple[int, np.ndarray]], out_path: Path, fps: float) -> bool:
+    """Encode (frame_idx, bgr) pairs to mp4. H.264 first (edit-friendly), mp4v fallback."""
+    if not frames:
+        return False
+    frames = sorted(frames, key=lambda t: t[0])
+    h, w = frames[0][1].shape[:2]
+    try:
+        import av
+
+        container = av.open(str(out_path), "w")
+        stream = container.add_stream("libx264", rate=max(1, int(round(fps))))
+        stream.width = w
+        stream.height = h
+        stream.pix_fmt = "yuv420p"
+        stream.options = {"preset": "veryfast", "crf": "23"}
+        for _, fr in frames:
+            bgr = fr if fr.ndim == 3 else cv2.cvtColor(fr, cv2.COLOR_GRAY2BGR)
+            rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+            vframe = av.VideoFrame.from_ndarray(rgb, format="rgb24")
+            for packet in stream.encode(vframe):
+                container.mux(packet)
+        for packet in stream.encode():
+            container.mux(packet)
+        container.close()
+        if out_path.exists() and out_path.stat().st_size > 0:
+            return True
+        raise RuntimeError("empty output")
+    except Exception:
+        logger.debug("h264 clip encode failed; falling back to mp4v", exc_info=True)
+        try:
+            out_path.unlink()
+        except OSError:
+            pass
+    try:
+        fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+        vw = cv2.VideoWriter(str(out_path), fourcc, max(1.0, float(fps)), (w, h))
+        if not vw.isOpened():
+            return False
+        for _, fr in frames:
+            vw.write(fr if fr.ndim == 3 else cv2.cvtColor(fr, cv2.COLOR_GRAY2BGR))
+        vw.release()
+        return out_path.exists() and out_path.stat().st_size > 0
+    except Exception:
+        logger.warning("clip encode failed", exc_info=True)
+        return False
+
+
+def _save_clip_mp4(
+    ring: deque[tuple[int, np.ndarray]],
+    rec_start: int | None,
+    rec_end: int | None,
+    fps: float,
+    clips_dir: Path,
+    ev: dict[str, Any],
+) -> str | None:
+    """Clip the detection: 1s before start_frame through 1s after end_frame, from the ring."""
+    pad = max(1, int(round(float(fps))))  # ~1 second pre and post
+    lo = (rec_start if rec_start is not None else 0) - pad
+    hi = (rec_end if rec_end is not None else lo + pad) + pad
+    sel = [(fi, f) for (fi, f) in list(ring) if lo <= fi <= hi]
+    if not sel:
+        return None
+    clips_dir.mkdir(parents=True, exist_ok=True)
+    out = clips_dir / _clip_name_for(ev)
+    if _encode_clip(sel, out, fps):
+        return str(out)
+    return None
+
+
+def _prune_dir(dir_path: Path, ext: str, max_count: int) -> None:
+    if max_count <= 0:
+        return
+    files = sorted(dir_path.glob(f"*{ext}"), key=lambda p: p.stat().st_mtime)
+    extra = len(files) - max_count
+    for p in files[: max(0, extra)]:
+        try:
+            p.unlink()
+        except OSError:
+            pass
+
+
 def _prune_snapshots(snapshots_dir: Path, max_count: int) -> None:
     if max_count <= 0:
         return
@@ -750,6 +841,10 @@ def worker_main(
         )
         snapshots_dir.mkdir(parents=True, exist_ok=True)
         max_snapshots = int((runtime_opts or {}).get("max_snapshots", 500))
+        clips_dir = Path(
+            (runtime_opts or {}).get("clips_dir") or (Path(__file__).resolve().parents[3] / "clips")
+        )
+        max_clips = int((runtime_opts or {}).get("max_clips", 200))
 
         for prog_int, i in enumerate(range(start_frame, end_frame, rt_param.exp_frame)):
             if stop_event.is_set():
@@ -813,6 +908,12 @@ def worker_main(
                     if snap_path:
                         ev["snapshot_path"] = snap_path
                         _prune_snapshots(snapshots_dir, max_snapshots)
+                    clip_path = _save_clip_mp4(
+                        ring, sf, ef, float(rt_param.fps or 25.0), clips_dir, ev
+                    )
+                    if clip_path:
+                        ev["clip_path"] = clip_path
+                        _prune_dir(clips_dir, ".mp4", max_clips)
                     _qput({"type": "meteor_event", "event": ev})
                 last_emitted = len(met_list)
 
@@ -869,7 +970,11 @@ def worker_main(
                 if snap_path:
                     ev["snapshot_path"] = snap_path
                     _prune_snapshots(snapshots_dir, max_snapshots)
-                    _qput({"type": "meteor_event", "event": ev})
+                clip_path = _save_clip_mp4(ring, sf, ef, float(rt_param.fps or 25.0), clips_dir, ev)
+                if clip_path:
+                    ev["clip_path"] = clip_path
+                    _prune_dir(clips_dir, ".mp4", max_clips)
+                _qput({"type": "meteor_event", "event": ev})
 
         try:
             if video_loader is not None:

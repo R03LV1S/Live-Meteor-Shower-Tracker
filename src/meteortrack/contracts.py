@@ -92,6 +92,7 @@ class MeteorEvent(StrictModel):
     track_id: str | None = None
     source: str
     snapshot_path: str | None = None
+    clip_path: str | None = None
     status: Literal["detected", "confirmed", "rejected"] = "detected"
     dedup_key: str | None = None
     category: str | None = None

@@ -25,6 +25,7 @@ class StreamSupervisor:
         on_state: Callable[[str, dict[str, Any]], None] | None = None,
         data_dir: str = "data",
         snapshots_dir: str = "snapshots",
+        clips_dir: str = "clips",
         adapter: DetectorAdapter | None = None,
         resolver: Callable[[StreamConfig], Any] | None = None,
     ) -> None:
@@ -33,6 +34,7 @@ class StreamSupervisor:
         self.on_state = on_state
         self.data_dir = data_dir
         self.snapshots_dir = snapshots_dir
+        self.clips_dir = clips_dir
         self._resolver = resolver
 
         self._lock = threading.Lock()
@@ -155,8 +157,10 @@ class StreamSupervisor:
                     resolved_dict=resolved.model_dump(mode="json"),
                     runtime_opts={
                         "snapshots_dir": self.snapshots_dir,
+                        "clips_dir": self.clips_dir,
                         "data_dir": self.data_dir,
                         "max_snapshots": 500,
+                        "max_clips": 200,
                         "mask_watch_path": str(Path(self.data_dir) / "mask.png"),
                     },
                 )

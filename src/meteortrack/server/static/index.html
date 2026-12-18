@@ -229,6 +229,7 @@
   <div class="lightbox" id="lightbox" hidden>
     <div class="lb-inner">
       <button class="lb-close" id="lbClose" title="Close">✕</button>
+      <video id="lbVideo" controls hidden style="max-width:92vw; max-height:60vh; border-radius:8px; border:1px solid #3a4a7a; display:block; margin:0 auto 10px; background:#000;"></video>
       <div class="lb-imgwrap">
         <img id="lbImg" alt="detection snapshot" />
         <div class="lb-grid" id="lbGrid"></div>
@@ -300,15 +301,35 @@
     }
 
     const lightbox = document.getElementById('lightbox');
-    function closeLightbox() { lightbox.hidden = true; }
+    function closeLightbox() {
+      lightbox.hidden = true;
+      const v = document.getElementById('lbVideo');
+      try { v.pause(); v.removeAttribute('src'); v.load(); } catch {}
+    }
     lightbox.addEventListener('click', (ev) => { if (ev.target === lightbox) closeLightbox(); });
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeLightbox(); });
     document.getElementById('lbClose').onclick = closeLightbox;
 
     function openLightbox(e) {
-      if (!e || !e.snapshot_path) return;
-      const name = String(e.snapshot_path).split(/[/\\]/).pop();
-      document.getElementById('lbImg').src = '/api/snapshots/' + encodeURIComponent(name);
+      if (!e || (!e.snapshot_path && !e.clip_path)) return;
+      const vid = document.getElementById('lbVideo');
+      if (e.clip_path) {
+        const cname = String(e.clip_path).split(/[/\\]/).pop();
+        vid.src = '/api/clips/' + encodeURIComponent(cname);
+        vid.hidden = false;
+        vid.currentTime = 0;
+      } else {
+        vid.hidden = true;
+        vid.removeAttribute('src');
+      }
+      const name = e.snapshot_path ? String(e.snapshot_path).split(/[/\\]/).pop() : '';
+      const imgWrap = document.querySelector('.lb-imgwrap');
+      if (name) {
+        imgWrap.style.display = 'inline-block';
+        document.getElementById('lbImg').src = '/api/snapshots/' + encodeURIComponent(name);
+      } else {
+        imgWrap.style.display = 'none';
+      }
       const cellLabel = (gridData.event_cells || {})[e.event_id] || null;
       const gridEl = document.getElementById('lbGrid');
       gridEl.innerHTML = '';
@@ -484,7 +505,12 @@
           const cBtn = document.createElement('button'); cBtn.textContent='Confirm'; cBtn.className='secondary'; cBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/confirm', {method:'POST'}); refresh(); };
           const rBtn = document.createElement('button'); rBtn.textContent='Reject'; rBtn.className='danger'; rBtn.style.marginLeft='6px'; rBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/reject', {method:'POST'}); refresh(); };
           const dBtn = document.createElement('button'); dBtn.textContent='Delete'; dBtn.className='danger'; dBtn.style.marginLeft='6px'; dBtn.onclick = async ()=>{ if (!confirm('Delete this event from history?')) return; await api('/api/events/' + e.event_id, {method:'DELETE'}); selectedIds.delete(e.event_id); refresh(); };
-          actionTd.appendChild(cBtn); actionTd.appendChild(rBtn); actionTd.appendChild(dBtn); tr.appendChild(actionTd);
+          actionTd.appendChild(cBtn); actionTd.appendChild(rBtn); actionTd.appendChild(dBtn);
+          if (e.clip_path) {
+            const vBtn = document.createElement('button'); vBtn.textContent='▶ clip'; vBtn.className='secondary'; vBtn.style.marginLeft='6px'; vBtn.onclick = () => openLightbox(e);
+            actionTd.appendChild(vBtn);
+          }
+          tr.appendChild(actionTd);
           body.appendChild(tr);
       }
     }

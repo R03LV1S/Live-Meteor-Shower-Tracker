@@ -123,6 +123,12 @@ class EventStore:
             return self._history_root / date / rid / "snapshots"
         return self.snapshots_dir
 
+    def current_clips_dir(self) -> Path:
+        if self._current_run:
+            date, rid = self._current_run
+            return self._history_root / date / rid / "clips"
+        return self.data_dir / "clips"
+
     def _run_event_paths(self) -> list[Path]:
         if not self._history_root.exists():
             return []

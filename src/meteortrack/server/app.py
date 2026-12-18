@@ -169,6 +169,7 @@ def create_app(
             on_state=on_state,
             data_dir=str(data_dir),
             snapshots_dir=str(snapshots_dir),
+            clips_dir=str(data_dir / "clips"),
         )
     else:
         supervisor.on_event = on_event
@@ -367,6 +368,30 @@ def create_app(
             p.unlink()
         return {"ok": True, "active": False, "deleted": existed}
 
+    @app.get("/api/clips/{filename}")
+    def clip(filename: str) -> FileResponse:
+        name = Path(filename).name
+        if name != filename or "/" in filename or "\\" in filename:
+            raise HTTPException(status_code=400, detail="invalid filename")
+        if not name.lower().endswith(".mp4"):
+            raise HTTPException(status_code=400, detail="invalid filename")
+        for ch in name:
+            if not (ch.isalnum() or ch in "._-"):
+                raise HTTPException(status_code=400, detail="invalid filename")
+        # Legacy flat directory.
+        root = (Path(app.state.data_dir) / "clips").resolve()
+        path = (root / name).resolve()
+        if path.is_relative_to(root) and path.is_file():
+            return FileResponse(path)
+        # History run folders: history/<date>/<run>/clips/<name>
+        hist_root = (Path(app.state.data_dir) / "history").resolve()
+        if hist_root.is_dir():
+            for clips in hist_root.glob("*/*/clips"):
+                cand = (clips / name).resolve()
+                if cand.is_relative_to(hist_root) and cand.is_file():
+                    return FileResponse(cand)
+        raise HTTPException(status_code=404, detail="not found")
+
     @app.post("/api/stream/start")
     async def stream_start(payload: dict[str, Any]) -> dict[str, Any]:
         config = StreamConfig.model_validate(payload)
@@ -376,6 +401,7 @@ def create_app(
             config = config.model_copy(update={"mask_path": str(mask_path)})
         run_id = store.begin_run()
         supervisor.snapshots_dir = str(store.current_snapshots_dir())
+        supervisor.clips_dir = str(store.current_clips_dir())
         await asyncio.to_thread(supervisor.start, config)
         app.state.health = HealthStatus.model_validate(
             {
