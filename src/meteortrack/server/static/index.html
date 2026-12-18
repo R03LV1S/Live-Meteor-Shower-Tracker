@@ -60,6 +60,17 @@
     .tabs button { padding:6px 10px; }
     .tabs button.active { outline: 2px solid #7aa2ff; }
     @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+    @media (max-width: 640px) {
+      header { padding: 12px; }
+      main { padding: 12px; gap: 12px; }
+      .card { padding: 12px; }
+      .row { gap: 6px; }
+      input, select { padding: 6px; min-width: 0; }
+      .big { font-size: 30px; }
+      button { padding: 8px 10px; }
+      #overlayText { font-size: 32px; }
+      .banner { padding: 8px 12px; font-size: 13px; }
+    }
   </style>
 </head>
 <body>
@@ -73,6 +84,15 @@
     <span id="bannerErr" class="err"></span>
   </div>
   <main>
+    <section class="card" id="onboard" style="grid-column: 1 / -1;" hidden>
+      <h2>Getting started</h2>
+      <ol style="margin:8px 0 8px 18px; line-height:1.7;">
+        <li>Pick a source type below and enter a file path, stream URL, platform link, or camera name.</li>
+        <li>Press <b>Start</b> — the banner turns green when counting.</li>
+        <li>Watch detections land in <b>Events / history</b> (snapshot, clip, grid position); paste the overlay URL into OBS.</li>
+      </ol>
+      <div class="row"><button id="onboardDismiss" class="secondary">Don't show this again</button></div>
+    </section>
     <section class="card">
       <h2>Counter / Overlay</h2>
       <div class="big" id="countText">Meteor#0</div>
@@ -156,6 +176,7 @@
         <button id="saveProfileBtn" class="secondary">Save</button>
         <button id="loadProfileBtn" class="secondary">Load</button>
         <button id="deleteProfileBtn" class="danger">Delete</button>
+        <span id="profilePreview" class="muted" style="font-size:12px"></span>
       </div>
       <p class="muted" id="health">Health: loading...</p>
       <p class="muted" id="statusLine">Status: idle</p>
@@ -209,6 +230,7 @@
         <input type="range" id="maskBrush" min="4" max="80" value="24" />
         <button id="maskPaintBtn" class="secondary">Paint exclude</button>
         <button id="maskEraseBtn" class="secondary">Erase</button>
+        <button id="maskUndoBtn" class="secondary">Undo</button>
         <button id="maskClearBtn" class="secondary">Clear</button>
         <button id="maskSaveBtn" class="secondary">Save mask</button>
         <button id="maskDeleteBtn" class="danger">Delete mask</button>
@@ -217,6 +239,7 @@
       <div id="maskCanvasWrap" style="position:relative; display:inline-block; max-width:100%; border:1px solid #3a4a7a; border-radius:8px; overflow:hidden;">
         <canvas id="maskBg" style="display:block; max-width:100%;"></canvas>
         <canvas id="maskPaint" style="position:absolute; left:0; top:0; cursor:crosshair; touch-action:none;"></canvas>
+        <canvas id="maskCursor" style="position:absolute; left:0; top:0; pointer-events:none;"></canvas>
       </div>
       <div class="muted" style="font-size:12px">
         Load a picture (latest snapshot or any image), paint the areas that should NEVER count, then Save mask.
@@ -277,10 +300,35 @@
       setTimeout(() => { try { t.remove(); } catch {} }, 4200);
     }
 
+    (function initOnboard() {
+      const ob = document.getElementById('onboard');
+      let dismissed = false;
+      try { dismissed = localStorage.getItem('meteortrack.onboardDismissed') === '1'; } catch {}
+      ob.hidden = dismissed;
+      document.getElementById('onboardDismiss').onclick = () => {
+        ob.hidden = true;
+        try { localStorage.setItem('meteortrack.onboardDismissed', '1'); } catch {}
+      };
+    })();
+
+    let profilesCache = {};
+    function updateProfilePreview() {
+      const name = document.getElementById('profileSelect').value;
+      const el = document.getElementById('profilePreview');
+      const p = profilesCache[name];
+      if (!p) { el.textContent = ''; return; }
+      el.textContent =
+        name + ': ' + (p.source_type || '?') + ' · ' + (p.provider || 'default') +
+        ' · conf ' + (p.confidence_threshold ?? 0.5) +
+        (p.camera_motion_guard === false ? ' · motion guard off' : '') +
+        (p.label ? ' · "' + p.label + '"' : '');
+    }
+
     let sourceType = 'file';
     async function refreshProfiles() {
       try {
         const d = await api('/api/profiles');
+        profilesCache = d.profiles || {};
         const sel = document.getElementById('profileSelect');
         const cur = sel.value;
         sel.innerHTML = '';
@@ -291,6 +339,7 @@
           sel.appendChild(o);
         }
         if (cur && Array.from(sel.options).some((o) => o.value === cur)) sel.value = cur;
+        updateProfilePreview();
       } catch {}
     }
     function currentProfile() {
@@ -711,12 +760,22 @@
     // ---- Exclusion mask editor ----
     const maskBg = document.getElementById('maskBg');
     const maskPaint = document.getElementById('maskPaint');
+    const maskCursor = document.getElementById('maskCursor');
     const bgCtx = maskBg.getContext('2d');
     const paintCtx = maskPaint.getContext('2d');
+    const curCtx = maskCursor.getContext('2d');
     let maskMode = 'paint';
     let maskDrawing = false;
     let maskLast = null;
     let maskHasBackground = false;
+    const maskUndoStack = [];
+
+    function maskPushUndo() {
+      try {
+        maskUndoStack.push(paintCtx.getImageData(0, 0, maskPaint.width, maskPaint.height));
+        while (maskUndoStack.length > 20) maskUndoStack.shift();
+      } catch {}
+    }
 
     function maskSetBackground(img) {
       const iw = img.naturalWidth || img.width;
@@ -728,9 +787,13 @@
       maskBg.height = h;
       maskPaint.width = w;
       maskPaint.height = h;
+      maskCursor.width = w;
+      maskCursor.height = h;
       bgCtx.clearRect(0, 0, w, h);
       bgCtx.drawImage(img, 0, 0, w, h);
       paintCtx.clearRect(0, 0, w, h);
+      curCtx.clearRect(0, 0, w, h);
+      maskUndoStack.length = 0;
       maskHasBackground = true;
     }
     function maskPoint(ev) {
@@ -751,14 +814,27 @@
       paintCtx.lineTo(to.x, to.y);
       paintCtx.stroke();
     }
+    function maskDrawCursor(ev) {
+      if (!maskHasBackground) return;
+      const p = maskPoint(ev);
+      const r = parseInt(document.getElementById('maskBrush').value, 10) / 2;
+      curCtx.clearRect(0, 0, maskCursor.width, maskCursor.height);
+      curCtx.beginPath();
+      curCtx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      curCtx.strokeStyle = 'rgba(255,255,255,0.9)';
+      curCtx.lineWidth = 1.5;
+      curCtx.stroke();
+    }
     maskPaint.addEventListener('pointerdown', (ev) => {
       if (!maskHasBackground) return;
       maskDrawing = true;
+      maskPushUndo();
       maskPaint.setPointerCapture(ev.pointerId);
       maskLast = maskPoint(ev);
       maskStroke(maskLast, maskLast);
     });
     maskPaint.addEventListener('pointermove', (ev) => {
+      maskDrawCursor(ev);
       if (!maskDrawing) return;
       const p = maskPoint(ev);
       maskStroke(maskLast, p);
@@ -767,9 +843,21 @@
     const maskEndStroke = () => { maskDrawing = false; maskLast = null; };
     maskPaint.addEventListener('pointerup', maskEndStroke);
     maskPaint.addEventListener('pointercancel', maskEndStroke);
+    maskPaint.addEventListener('pointerleave', () => {
+      curCtx.clearRect(0, 0, maskCursor.width, maskCursor.height);
+    });
     document.getElementById('maskPaintBtn').onclick = () => { maskMode = 'paint'; };
     document.getElementById('maskEraseBtn').onclick = () => { maskMode = 'erase'; };
-    document.getElementById('maskClearBtn').onclick = () => paintCtx.clearRect(0, 0, maskPaint.width, maskPaint.height);
+    document.getElementById('maskUndoBtn').onclick = () => {
+      const snap = maskUndoStack.pop();
+      if (snap) {
+        try { paintCtx.putImageData(snap, 0, 0); } catch {}
+      }
+    };
+    document.getElementById('maskClearBtn').onclick = () => {
+      paintCtx.clearRect(0, 0, maskPaint.width, maskPaint.height);
+      maskUndoStack.length = 0;
+    };
 
     document.getElementById('maskFromSnap').onclick = async () => {
       try {
@@ -872,11 +960,13 @@
       await refreshProfiles();
       document.getElementById('profileSelect').value = name;
       showToast('Profile "' + name + '" saved.', 'ok');
+      updateProfilePreview();
     };
     document.getElementById('loadProfileBtn').onclick = async () => {
       const name = document.getElementById('profileSelect').value;
       if (!name) return;
       const d = await api('/api/profiles');
+      profilesCache = d.profiles || {};
       const p = (d.profiles || {})[name];
       applyProfile(p);
       if (p) showToast('Loaded "' + name + '".', 'ok');
@@ -889,6 +979,7 @@
       await refreshProfiles();
       showToast('Deleted "' + name + '".', 'ok');
     };
+    document.getElementById('profileSelect').addEventListener('change', updateProfilePreview);
     document.getElementById('plus1').onclick = async () => { await api('/api/counter/adjust', {method:'POST', body: JSON.stringify({delta:1})}); refresh(); };
     document.getElementById('minus1').onclick = async () => { await api('/api/counter/adjust', {method:'POST', body: JSON.stringify({delta:-1})}); refresh(); };
     document.getElementById('setOffset').onclick = async () => { await api('/api/counter/offset', {method:'POST', body: JSON.stringify({base_offset: parseInt(document.getElementById('baseOffset').value||'0',10)})}); refresh(); };
