@@ -49,3 +49,54 @@ def test_mask_data_url_prefix_accepted(tmp_path: Path) -> None:
     r = client.post("/api/mask", json={"png_base64": png})
     assert r.status_code == 200
     assert (tmp_path / "d" / "mask.png").exists()
+
+
+def test_mask_watcher_detects_save_and_delete(tmp_path: Path) -> None:
+    import time
+
+    import cv2
+    import numpy as np
+
+    from meteortrack.detector.metdet_adapter import _MaskWatcher
+
+    p = tmp_path / "mask.png"
+    w = _MaskWatcher(str(p))
+    assert w.poll() == (False, None)  # absent at start: no change
+
+    cv2.imwrite(str(p), np.full((10, 10), 255, np.uint8))
+    changed, m = w.poll()
+    assert changed and m is not None
+    assert m.dtype == np.uint8 and m.max() == 1  # white -> keep
+    assert w.poll() == (False, None)  # unchanged: no reload
+
+    time.sleep(0.02)
+    cv2.imwrite(str(p), np.zeros((10, 10), np.uint8))
+    changed, m = w.poll()
+    assert changed and m is not None and m.max() == 0  # black -> exclude
+
+    p.unlink()
+    changed, m = w.poll()
+    assert changed and m is None  # deleted -> clear mask
+    assert w.poll() == (False, None)  # stays quiet while absent
+
+
+def test_apply_mask_inplace_replace_and_clear() -> None:
+    import numpy as np
+
+    from meteortrack.detector.metdet_adapter import _apply_mask
+
+    class VL:
+        pass
+
+    vl = VL()
+    vl.mask = np.ones((10, 10), np.uint8)
+    det = object()  # no mask attribute: must not crash
+
+    _apply_mask(vl, det, np.zeros((10, 10), np.uint8))
+    assert vl.mask.max() == 0  # in-place update keeps references valid
+
+    _apply_mask(vl, det, np.ones((5, 5), np.uint8))
+    assert vl.mask.shape == (5, 5)  # shape mismatch: replaced
+
+    _apply_mask(vl, det, None)
+    assert vl.mask is None

@@ -198,6 +198,7 @@
       <div class="muted" style="font-size:12px">
         Load a picture (latest snapshot or any image), paint the areas that should NEVER count, then Save mask.
         Painted areas are stored as black = excluded (MetDetPy mask convention).
+        <b>Saving or deleting applies live within ~1 second — no restart needed.</b>
       </div>
     </section>
 
@@ -718,7 +719,7 @@
       try {
         const s = await api('/api/mask');
         document.getElementById('maskStatus').textContent =
-          s.active ? 'Mask ACTIVE — applied on next Start.' : 'No mask saved.';
+          s.active ? 'Mask ACTIVE — applied live (no restart needed).' : 'No mask saved.';
       } catch {}
     }
     document.getElementById('maskSaveBtn').onclick = async () => {

@@ -4,6 +4,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from meteortrack.contracts import HealthStatus, MeteorEvent, ProviderStatus, StreamConfig
@@ -86,8 +87,17 @@ class StreamSupervisor:
             self._active_run_id = run_id
             self._config = config
         provider = resolve_provider(config.provider)
-        self._emit_health(run_id, status="ok", ingest_state="RESOLVING", provider=provider, source=redact_url(config.source), last_error=None)
-        t = threading.Thread(target=self._run, args=(run_id,), name=f"meteortrack-supervisor-{run_id}", daemon=True)
+        self._emit_health(
+            run_id,
+            status="ok",
+            ingest_state="RESOLVING",
+            provider=provider,
+            source=redact_url(config.source),
+            last_error=None,
+        )
+        t = threading.Thread(
+            target=self._run, args=(run_id,), name=f"meteortrack-supervisor-{run_id}", daemon=True
+        )
         with self._lock:
             # Only attach if still the active run (a concurrent stop/start could have changed it).
             if self._active_run_id == run_id:
@@ -143,10 +153,21 @@ class StreamSupervisor:
                 self._adapter.start(
                     config,
                     resolved_dict=resolved.model_dump(mode="json"),
-                    runtime_opts={"snapshots_dir": self.snapshots_dir, "data_dir": self.data_dir, "max_snapshots": 500},
+                    runtime_opts={
+                        "snapshots_dir": self.snapshots_dir,
+                        "data_dir": self.data_dir,
+                        "max_snapshots": 500,
+                        "mask_watch_path": str(Path(self.data_dir) / "mask.png"),
+                    },
                 )
                 session.mark_streaming()
-                self._emit_health(run_id, status="ok", ingest_state="STREAMING", last_error=None, source=redact_url(config.source))
+                self._emit_health(
+                    run_id,
+                    status="ok",
+                    ingest_state="STREAMING",
+                    last_error=None,
+                    source=redact_url(config.source),
+                )
 
                 while self._is_active(run_id):
                     items = self._adapter.poll(max_items=100)

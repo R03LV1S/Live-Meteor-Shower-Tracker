@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import queue
 import sys
 import time
@@ -465,6 +466,66 @@ def _prune_snapshots(snapshots_dir: Path, max_count: int) -> None:
             pass
 
 
+class _MaskWatcher:
+    """Polls a mask file's mtime so exclusions can change while a stream runs.
+
+    poll() returns (changed, mask) where mask is a uint8 {0,1} array (1=keep,
+    0=exclude) or None for "no mask". The first poll never reports a change for
+    a file that already exists (the loader loaded it at start).
+    """
+
+    def __init__(self, path: str | None) -> None:
+        self.path = path
+        self._state: str | None = None
+        self._mtime: int | None = None
+
+    def poll(self) -> tuple[bool, Any]:
+        if not self.path:
+            return (False, None)
+        try:
+            mtime = os.stat(self.path).st_mtime_ns
+        except OSError:
+            if self._state is None:
+                self._state = "absent"
+                return (False, None)  # never had a mask: nothing to clear
+            if self._state != "absent":
+                self._state = "absent"
+                self._mtime = None
+                return (True, None)  # deleted mid-run: clear the mask
+            return (False, None)
+        if self._state is None:
+            self._state = "present"
+            self._mtime = mtime
+            return (False, None)  # loader already applied this mask at start
+        if self._state != "present" or mtime != self._mtime:
+            self._state = "present"
+            self._mtime = mtime
+            arr = cv2.imread(self.path, cv2.IMREAD_GRAYSCALE)
+            if arr is None:
+                return (True, None)
+            return (True, (arr > 127).astype(np.uint8))
+        return (False, None)
+
+
+def _apply_mask(video_loader: Any, detector: Any, mask: np.ndarray | None) -> None:
+    """Hot-swap the exclusion mask on a running loader/detector (no restart)."""
+    try:
+        if mask is None:
+            video_loader.mask = None
+            if hasattr(detector, "mask"):
+                detector.mask = None
+            return
+        cur = getattr(video_loader, "mask", None)
+        if cur is not None and getattr(cur, "shape", None) == mask.shape:
+            cur[...] = mask  # in-place: keeps loader/detector references valid
+        else:
+            video_loader.mask = mask
+        if hasattr(detector, "mask"):
+            detector.mask = video_loader.mask
+    except Exception:
+        logger.warning("live mask update failed", exc_info=True)
+
+
 def worker_main(
     config_dict: dict[str, Any],
     out_queue: Any,
@@ -504,6 +565,7 @@ def worker_main(
         from meteortrack.redaction import redact_url
 
         runtime_opts = runtime_opts or {}
+        mask_watcher = _MaskWatcher(runtime_opts.get("mask_watch_path"))
         if resolved_dict is None:
             resolved = resolve_stream(cfg).model_dump(mode="json")
         else:
@@ -701,6 +763,11 @@ def worker_main(
                 ring.append((int(i), x.copy()))
             except Exception:
                 pass
+
+            # Hot-swap exclusion mask if the user saved/deleted it mid-stream.
+            changed, new_mask = mask_watcher.poll()
+            if changed:
+                _apply_mask(video_loader, detector, new_mask)
 
             camera_motion_guard.update(x, int(i))
             detector.update(x)

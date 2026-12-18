@@ -98,7 +98,7 @@ The dashboard binds to `127.0.0.1:8765` by default.
     - **Reset** starts over from zero.
     - The count is also saved to `data/meteor_count.txt` inside the project folder.
 10. When you are done: click **Stop**, then close the terminal window.
-11. **False detections from one area (trees, roof, lights)?** Use the **Exclusion mask** card: click **Use latest snapshot** (or open any image), paint over the busy area with the brush, click **Save mask**, then Stop + Start the stream. Painted regions are excluded from detection (black = exclude, the MetDetPy convention). **Delete mask** removes it any time.
+11. **False detections from one area (trees, roof, lights)?** Use the **Exclusion mask** card: click **Use latest snapshot** (or open any image), paint over the busy area with the brush, click **Save mask**. It applies **live within ~1 second** while the stream runs — no restart. **Delete mask** removes it just as live.
 
 ### Part 4 — Show the count on your stream (OBS / TikTok LIVE Studio)
 
@@ -121,7 +121,7 @@ The dashboard binds to `127.0.0.1:8765` by default.
 | Platform link won't start (TikTok/YouTube/Twitch/Kick) | First confirm the link plays in your normal browser. TikTok especially blocks bots sometimes. Re-run the app so it picks up the latest `streamlink`/`yt-dlp` (they get platform fixes often): `uv sync --extra directml --extra streams --dev` (or your platform's extras). |
 | YouTube says "Sign in to confirm you're not a bot" | Type your browser's name into **Browser cookies** on the dashboard (e.g. `chrome`, `edge`, `firefox`, `brave`, `opera`, `vivaldi`, `safari` — any browser you're logged into works; the app borrows its session). Cookie values are never logged or saved. Advanced: export a `cookies.txt` (Netscape format) and pass `cookies_file` in the start API payload. |
 | No detections | Point the camera at more open sky, set the **Confidence** number a little lower (e.g. 0.3), and make sure lights/roofs aren't in the frame. |
-| Count keeps going up on trees/roofs | Use **Reject** on the false events, or use the dashboard's **Exclusion mask** card: load a snapshot (or any image), paint the busy areas, **Save mask** — it's applied on the next Start. |
+| Count keeps going up on trees/roofs | Use **Reject** on the false events, or use the dashboard's **Exclusion mask** card: load a snapshot (or any image), paint the busy areas, **Save mask** — applies live within ~1 second, no restart. |
 
 ## Development
 
