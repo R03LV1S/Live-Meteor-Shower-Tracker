@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 import re
 from contextlib import asynccontextmanager
@@ -335,9 +336,44 @@ def create_app(
                     return FileResponse(cand)
         raise HTTPException(status_code=404, detail="not found")
 
+    @app.get("/api/mask")
+    def mask_status() -> dict[str, Any]:
+        p = (Path(app.state.data_dir) / "mask.png").resolve()
+        return {"active": p.is_file()}
+
+    @app.post("/api/mask")
+    async def mask_save(payload: dict[str, Any]) -> dict[str, Any]:
+        b64 = str(payload.get("png_base64") or "")
+        if "," in b64 and b64.startswith("data:"):
+            b64 = b64.split(",", 1)[1]
+        try:
+            raw = base64.b64decode(b64, validate=True)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail="png_base64 is not valid base64") from e
+        if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise HTTPException(status_code=400, detail="not a PNG image")
+        if len(raw) > 8 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="mask image too large (max 8 MB)")
+        p = Path(app.state.data_dir) / "mask.png"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(raw)
+        return {"ok": True, "active": True}
+
+    @app.delete("/api/mask")
+    def mask_delete() -> dict[str, Any]:
+        p = Path(app.state.data_dir) / "mask.png"
+        existed = p.is_file()
+        if existed:
+            p.unlink()
+        return {"ok": True, "active": False, "deleted": existed}
+
     @app.post("/api/stream/start")
     async def stream_start(payload: dict[str, Any]) -> dict[str, Any]:
         config = StreamConfig.model_validate(payload)
+        # Attach the active exclusion mask (dashboard editor) unless one was given.
+        mask_path = (Path(app.state.data_dir) / "mask.png").resolve()
+        if mask_path.is_file() and not config.mask_path:
+            config = config.model_copy(update={"mask_path": str(mask_path)})
         run_id = store.begin_run()
         supervisor.snapshots_dir = str(store.current_snapshots_dir())
         await asyncio.to_thread(supervisor.start, config)

@@ -177,6 +177,31 @@
     </section>
 
     <section class="card" style="grid-column: 1 / -1;">
+      <h2>Exclusion mask <span class="muted" style="font-size:12px;font-weight:400">(paint out trees/roofs/lights that cause false counts — applies on next Start)</span></h2>
+      <div class="row" style="margin:4px 0;">
+        <button id="maskFromSnap" class="secondary">Use latest snapshot</button>
+        <label>or open image</label>
+        <input type="file" id="maskFile" accept="image/*" />
+        <label>Brush</label>
+        <input type="range" id="maskBrush" min="4" max="80" value="24" />
+        <button id="maskPaintBtn" class="secondary">Paint exclude</button>
+        <button id="maskEraseBtn" class="secondary">Erase</button>
+        <button id="maskClearBtn" class="secondary">Clear</button>
+        <button id="maskSaveBtn" class="secondary">Save mask</button>
+        <button id="maskDeleteBtn" class="danger">Delete mask</button>
+        <span id="maskStatus" class="muted"></span>
+      </div>
+      <div id="maskCanvasWrap" style="position:relative; display:inline-block; max-width:100%; border:1px solid #3a4a7a; border-radius:8px; overflow:hidden;">
+        <canvas id="maskBg" style="display:block; max-width:100%;"></canvas>
+        <canvas id="maskPaint" style="position:absolute; left:0; top:0; cursor:crosshair; touch-action:none;"></canvas>
+      </div>
+      <div class="muted" style="font-size:12px">
+        Load a picture (latest snapshot or any image), paint the areas that should NEVER count, then Save mask.
+        Painted areas are stored as black = excluded (MetDetPy mask convention).
+      </div>
+    </section>
+
+    <section class="card" style="grid-column: 1 / -1;">
       <h2>Detection map <span class="muted" style="font-size:12px;font-weight:400">(where in the frame each streak was seen — click a cell to filter events)</span></h2>
       <div class="row" style="margin:4px 0;">
         <label><input type="checkbox" id="toggleHighlight" checked /> Cell highlighting</label>
@@ -600,6 +625,137 @@
     // Manually editing the single color picker drops back to solid-color text.
     document.getElementById('ovColor').addEventListener('input', () => { appliedTextColors = null; });
     loadOverlayStyle();
+
+    // ---- Exclusion mask editor ----
+    const maskBg = document.getElementById('maskBg');
+    const maskPaint = document.getElementById('maskPaint');
+    const bgCtx = maskBg.getContext('2d');
+    const paintCtx = maskPaint.getContext('2d');
+    let maskMode = 'paint';
+    let maskDrawing = false;
+    let maskLast = null;
+    let maskHasBackground = false;
+
+    function maskSetBackground(img) {
+      const iw = img.naturalWidth || img.width;
+      const ih = img.naturalHeight || img.height;
+      const scale = Math.min(1, 960 / Math.max(iw, 1));
+      const w = Math.max(1, Math.round(iw * scale));
+      const h = Math.max(1, Math.round(ih * scale));
+      maskBg.width = w;
+      maskBg.height = h;
+      maskPaint.width = w;
+      maskPaint.height = h;
+      bgCtx.clearRect(0, 0, w, h);
+      bgCtx.drawImage(img, 0, 0, w, h);
+      paintCtx.clearRect(0, 0, w, h);
+      maskHasBackground = true;
+    }
+    function maskPoint(ev) {
+      const r = maskPaint.getBoundingClientRect();
+      return {
+        x: (ev.clientX - r.left) * (maskPaint.width / Math.max(r.width, 1)),
+        y: (ev.clientY - r.top) * (maskPaint.height / Math.max(r.height, 1)),
+      };
+    }
+    function maskStroke(from, to) {
+      paintCtx.globalCompositeOperation = maskMode === 'erase' ? 'destination-out' : 'source-over';
+      paintCtx.strokeStyle = 'rgba(255,0,0,0.65)';
+      paintCtx.lineWidth = parseInt(document.getElementById('maskBrush').value, 10);
+      paintCtx.lineCap = 'round';
+      paintCtx.lineJoin = 'round';
+      paintCtx.beginPath();
+      paintCtx.moveTo(from.x, from.y);
+      paintCtx.lineTo(to.x, to.y);
+      paintCtx.stroke();
+    }
+    maskPaint.addEventListener('pointerdown', (ev) => {
+      if (!maskHasBackground) return;
+      maskDrawing = true;
+      maskPaint.setPointerCapture(ev.pointerId);
+      maskLast = maskPoint(ev);
+      maskStroke(maskLast, maskLast);
+    });
+    maskPaint.addEventListener('pointermove', (ev) => {
+      if (!maskDrawing) return;
+      const p = maskPoint(ev);
+      maskStroke(maskLast, p);
+      maskLast = p;
+    });
+    const maskEndStroke = () => { maskDrawing = false; maskLast = null; };
+    maskPaint.addEventListener('pointerup', maskEndStroke);
+    maskPaint.addEventListener('pointercancel', maskEndStroke);
+    document.getElementById('maskPaintBtn').onclick = () => { maskMode = 'paint'; };
+    document.getElementById('maskEraseBtn').onclick = () => { maskMode = 'erase'; };
+    document.getElementById('maskClearBtn').onclick = () => paintCtx.clearRect(0, 0, maskPaint.width, maskPaint.height);
+
+    document.getElementById('maskFromSnap').onclick = async () => {
+      try {
+        const d = await api('/api/events?limit=1');
+        const items = d.items || [];
+        if (!items.length || !items[0].snapshot_path) {
+          alert('No snapshots yet — run the tracker first, or open an image file.');
+          return;
+        }
+        const name = String(items[0].snapshot_path).split(/[/\\]/).pop();
+        const r = await fetch('/api/snapshots/' + encodeURIComponent(name));
+        if (!r.ok) { alert('Snapshot not found on disk.'); return; }
+        const blob = await r.blob();
+        const img = new Image();
+        img.onload = () => maskSetBackground(img);
+        img.src = URL.createObjectURL(blob);
+      } catch { alert('Could not load latest snapshot.'); }
+    };
+    document.getElementById('maskFile').onchange = (ev) => {
+      const f = ev.target.files && ev.target.files[0];
+      if (!f) return;
+      const img = new Image();
+      img.onload = () => maskSetBackground(img);
+      img.src = URL.createObjectURL(f);
+    };
+
+    async function maskRefreshStatus() {
+      try {
+        const s = await api('/api/mask');
+        document.getElementById('maskStatus').textContent =
+          s.active ? 'Mask ACTIVE — applied on next Start.' : 'No mask saved.';
+      } catch {}
+    }
+    document.getElementById('maskSaveBtn').onclick = async () => {
+      if (!maskHasBackground) {
+        alert('Load a picture first (latest snapshot or open image).');
+        return;
+      }
+      // Build the mask: white = keep, black = exclude (painted alpha).
+      const w = maskPaint.width;
+      const h = maskPaint.height;
+      const src = paintCtx.getImageData(0, 0, w, h).data;
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const octx = off.getContext('2d');
+      const out = octx.createImageData(w, h);
+      for (let i = 0; i < src.length; i += 4) {
+        const v = src[i + 3] > 0 ? 0 : 255;
+        out.data[i] = v;
+        out.data[i + 1] = v;
+        out.data[i + 2] = v;
+        out.data[i + 3] = 255;
+      }
+      octx.putImageData(out, 0, 0);
+      const r = await api('/api/mask', {
+        method: 'POST',
+        body: JSON.stringify({ png_base64: off.toDataURL('image/png') }),
+      });
+      if (r && r.detail) { alert(r.detail); return; }
+      maskRefreshStatus();
+    };
+    document.getElementById('maskDeleteBtn').onclick = async () => {
+      if (!confirm('Delete the saved exclusion mask?')) return;
+      await api('/api/mask', { method: 'DELETE' });
+      maskRefreshStatus();
+    };
+    maskRefreshStatus();
 
     document.getElementById('startBtn').onclick = async () => {
       const cb = document.getElementById('cookiesBrowser').value.trim();

@@ -98,15 +98,16 @@ The dashboard binds to `127.0.0.1:8765` by default.
     - **Reset** starts over from zero.
     - The count is also saved to `data/meteor_count.txt` inside the project folder.
 10. When you are done: click **Stop**, then close the terminal window.
+11. **False detections from one area (trees, roof, lights)?** Use the **Exclusion mask** card: click **Use latest snapshot** (or open any image), paint over the busy area with the brush, click **Save mask**, then Stop + Start the stream. Painted regions are excluded from detection (black = exclude, the MetDetPy convention). **Delete mask** removes it any time.
 
 ### Part 4 — Show the count on your stream (OBS / TikTok LIVE Studio)
 
-11. In OBS (or TikTok LIVE Studio), add a **Browser Source**:
+12. In OBS (or TikTok LIVE Studio), add a **Browser Source**:
     - **URL:** `http://127.0.0.1:8765/overlay`
     - **Width/Height:** match your stream resolution (for example 1920 × 1080).
     The overlay shows only the meteor count on a transparent background, so you can place it anywhere on your stream.
-12. Keep the tracker running while streaming — the overlay updates live the moment a meteor is counted.
-13. **Custom text:** in the dashboard's **Label** field, just type what you want before the number (e.g. `Geminids Meteor Count: ` — spaces included) and hit **Save**. The number is appended automatically, a live preview shows the exact result, and the OBS overlay follows instantly. (`##` or `{count}` inside the label also work as the number position.)
+13. Keep the tracker running while streaming — the overlay updates live the moment a meteor is counted.
+14. **Custom text:** in the dashboard's **Label** field, just type what you want before the number (e.g. `Geminids Meteor Count: ` — spaces included) and hit **Save**. The number is appended automatically, a live preview shows the exact result, and the OBS overlay follows instantly. (`##` or `{count}` inside the label also work as the number position.)
 
 ### Troubleshooting
 
@@ -120,7 +121,7 @@ The dashboard binds to `127.0.0.1:8765` by default.
 | Platform link won't start (TikTok/YouTube/Twitch/Kick) | First confirm the link plays in your normal browser. TikTok especially blocks bots sometimes. Re-run the app so it picks up the latest `streamlink`/`yt-dlp` (they get platform fixes often): `uv sync --extra directml --extra streams --dev` (or your platform's extras). |
 | YouTube says "Sign in to confirm you're not a bot" | Type your browser's name into **Browser cookies** on the dashboard (e.g. `chrome`, `edge`, `firefox`, `brave`, `opera`, `vivaldi`, `safari` — any browser you're logged into works; the app borrows its session). Cookie values are never logged or saved. Advanced: export a `cookies.txt` (Netscape format) and pass `cookies_file` in the start API payload. |
 | No detections | Point the camera at more open sky, set the **Confidence** number a little lower (e.g. 0.3), and make sure lights/roofs aren't in the frame. |
-| Count keeps going up on trees/roofs | Use **Reject** on the false events, or draw an exclusion mask over the busy area (see mask tooling docs). |
+| Count keeps going up on trees/roofs | Use **Reject** on the false events, or use the dashboard's **Exclusion mask** card: load a snapshot (or any image), paint the busy areas, **Save mask** — it's applied on the next Start. |
 
 ## Development
 
