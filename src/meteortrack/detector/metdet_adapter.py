@@ -5,6 +5,7 @@ import math
 import os
 import queue
 import sys
+import threading
 import time
 import uuid
 from collections import deque
@@ -883,6 +884,10 @@ def worker_main(
 
         _qput({"type": "status", "state": "STREAMING"})
 
+        # Liveness heartbeat: the supervisor's stall watchdog treats a silent
+        # worker as hung. Cheap: <=1 item / 5 s, never blocks the detect loop.
+        last_heartbeat = 0.0
+
         start_frame = video_loader.start_frame
         end_frame = video_loader.end_frame
         last_emitted = 0
@@ -900,6 +905,10 @@ def worker_main(
         for prog_int, i in enumerate(range(start_frame, end_frame, rt_param.exp_frame)):
             if stop_event.is_set():
                 break
+            _now = time.monotonic()
+            if _now - last_heartbeat >= 5.0:
+                _qput({"type": "heartbeat", "frame_index": int(i)}, timeout=0.05)
+                last_heartbeat = _now
             x = video_loader.pop()
             if video_loader.stopped or x is None:
                 break
@@ -1063,11 +1072,21 @@ def worker_main(
 
 
 class DetectorAdapter:
+    """Spawn-isolated detector worker controller.
+
+    All public methods are serialized by an RLock: the supervisor thread
+    (poll/is_running), the API thread (stop via StreamSupervisor.stop), and
+    the stall path (stop from the run thread) can otherwise race on _proc and
+    orphan or double-kill workers (Goldfish #2b).
+    """
+
     def __init__(self) -> None:
         self._ctx = get_context("spawn")
+        self._lock = threading.RLock()
         self._proc: Any = None
         self._queue: Any = None
         self._stop_event: Any = None
+        self._last_proc: Any = None  # post-mortem exit code after death
 
     def start(
         self,
@@ -1076,56 +1095,90 @@ class DetectorAdapter:
         resolved_dict: dict[str, Any] | None = None,
         runtime_opts: dict[str, Any] | None = None,
     ) -> None:
-        self.stop()
-        self._queue = self._ctx.Queue(maxsize=500)
-        self._stop_event = self._ctx.Event()
-        self._proc = self._ctx.Process(
-            target=worker_main,
-            args=(
-                config.model_dump(mode="json"),
-                self._queue,
-                self._stop_event,
-                resolved_dict,
-                runtime_opts or {},
-            ),
-            daemon=True,
-        )
-        self._proc.start()
+        with self._lock:
+            self.stop()
+            self._last_proc = None
+            self._queue = self._ctx.Queue(maxsize=500)
+            self._stop_event = self._ctx.Event()
+            self._proc = self._ctx.Process(
+                target=worker_main,
+                args=(
+                    config.model_dump(mode="json"),
+                    self._queue,
+                    self._stop_event,
+                    resolved_dict,
+                    runtime_opts or {},
+                ),
+                daemon=True,
+            )
+            self._proc.start()
 
     def stop(self, timeout_s: float = 5.0) -> None:
-        proc = self._proc
-        ev = self._stop_event
-        self._proc = None
-        self._stop_event = None
-        if ev is not None:
-            try:
-                ev.set()
-            except Exception:
-                pass
-        if proc is not None:
-            try:
-                proc.join(timeout=timeout_s)
-            except Exception:
-                pass
-            if proc.is_alive():
+        with self._lock:
+            proc = self._proc
+            ev = self._stop_event
+            self._proc = None
+            self._stop_event = None
+            if ev is not None:
                 try:
-                    proc.terminate()
+                    ev.set()
                 except Exception:
                     pass
+            if proc is not None:
+                try:
+                    proc.join(timeout=timeout_s)
+                except Exception:
+                    pass
+                if proc.is_alive():
+                    try:
+                        proc.terminate()
+                    except Exception:
+                        pass
+                    # Reap so exitcode() is meaningful shortly after (Goldfish #9).
+                    try:
+                        proc.join(timeout=2.0)
+                    except Exception:
+                        pass
+                # Retain unconditionally: a still-unreaped proc simply reports
+                # exitcode None, which callers already handle.
+                self._last_proc = proc
+
+    def exitcode(self) -> int | None:
+        """Exit code of the current (or last) worker process, for diagnostics.
+
+        None while running or unknown; 0 = clean; positive = sys.exit value or
+        an NTSTATUS crash code on Windows (e.g. 3221225477 = 0xC0000005);
+        negative = signal number on POSIX.
+        """
+        with self._lock:
+            proc = self._proc if self._proc is not None else self._last_proc
+            if proc is None:
+                return None
+            try:
+                code = proc.exitcode
+            except Exception:
+                return None
+            return None if code is None else int(code)
 
     def poll(self, max_items: int = 50) -> list[dict[str, Any]]:
-        q = self._queue
-        if q is None:
-            return []
-        items: list[dict[str, Any]] = []
-        for _ in range(max_items):
-            try:
-                items.append(q.get_nowait())
-            except queue.Empty:
-                break
-            except Exception:
-                break
-        return items
+        with self._lock:
+            q = self._queue
+            if q is None:
+                return []
+            items: list[dict[str, Any]] = []
+            for _ in range(max_items):
+                try:
+                    items.append(q.get_nowait())
+                except queue.Empty:
+                    break
+                except Exception:
+                    # Corrupted/truncated tail (e.g. killed mid-write): stop
+                    # draining but keep what was already read; loss is bounded
+                    # to the tail (Goldfish #10b).
+                    logger.debug("worker queue drain hit a bad item; stopping drain", exc_info=True)
+                    break
+            return items
 
     def is_running(self) -> bool:
-        return bool(self._proc and self._proc.is_alive())
+        with self._lock:
+            return bool(self._proc and self._proc.is_alive())

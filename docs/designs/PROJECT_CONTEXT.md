@@ -68,9 +68,11 @@ snapshots with streak + grid cell, detection map with hot zones, history with
 date/run folders + multi-select delete, exclusion mask editor (live apply),
 profiles, overlay styles (schemes, gradient text, glow levels), i18n (7 languages),
 light/dark theme, drag-and-drop, first-run shortcut prompt, onboarding card,
-highlights export per date (stitched MP4 or zip bundle; EGM cycle #1).
+highlights export per date (stitched MP4 or zip bundle; EGM cycle #1),
+long-run watchdog (worker heartbeat + stall restart + crash-loop breaker +
+exit-code surfacing; EGM cycle #2).
 Known open gaps: translations beyond 7 languages; light-theme pixel review;
-long-run crash-watchdog hardening; export progress feedback for very long nights.
+export progress feedback for very long nights.
 
 ## EGM workflow notes
 
