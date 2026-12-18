@@ -49,7 +49,7 @@ run.bat         # Windows
 
 The dashboard binds to `127.0.0.1:8765` by default.
 
-## How to Use (step by step, no computer knowledge needed)
+## How to Use (step by step)
 
 ### Part 1 — First time only (the script does the work for you)
 
