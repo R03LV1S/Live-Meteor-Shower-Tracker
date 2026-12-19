@@ -1,9 +1,0 @@
-{
-  "base_offset": 0,
-  "auto_confirmed_count": 0,
-  "manual_delta": 0,
-  "display_count": 0,
-  "counting_mode": "auto_with_undo",
-  "format_template": "Meteor#{count}",
-  "updated_at_utc": "2026-12-18T23:06:23.871782Z"
-}
