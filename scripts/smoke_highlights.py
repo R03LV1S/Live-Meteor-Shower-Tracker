@@ -75,7 +75,13 @@ def main() -> int:
     fps = 25.0
     w, h = 640, 360
     n_detections = 4
-    t0 = (datetime.now(UTC) - timedelta(hours=1)).replace(microsecond=0)
+    # Anchor simulated events to NOON of the export date, not wall-clock now:
+    # running this near UTC midnight would otherwise put events on the previous
+    # day while the history folder is dated today, and the (correct) event-date
+    # attribution would find nothing to export.
+    t0 = (
+        datetime.strptime(date, "%Y-%m-%d").replace(tzinfo=UTC) + timedelta(hours=11)
+    ).replace(microsecond=0)
     events = []
     for i in range(n_detections):
         eid = str(uuid.uuid4())
@@ -149,6 +155,36 @@ def main() -> int:
     check("served bytes match artifact", r.status_code == 200 and len(r.content) == artifact.stat().st_size)
     r2 = client.get(f"/api/highlights/export/{date}/highlights-x.part.mp4")
     check(".part unservable", r2.status_code == 400, f"status={r2.status_code}")
+
+    # --- API progress flow (EGM cycle #3): 202 -> poll -> done
+    rp = client.post("/api/highlights/export", json={"date": date})
+    check("api export 202", rp.status_code == 202, f"status={rp.status_code}")
+    if rp.status_code == 202:
+        started = rp.json()
+        check("202 carries total", started.get("total") == n_detections, str(started))
+        state, final = None, {}
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            pr = client.get(f"/api/highlights/export/progress/{date}")
+            final = pr.json() if pr.status_code == 200 else {}
+            state = final.get("state")
+            if state in ("done", "failed"):
+                break
+            time.sleep(0.1)
+        check("progress reaches done", state == "done", f"state={state} final={final}")
+        if state == "done":
+            res = final.get("result") or {}
+            check(
+                "api result matches library export",
+                res.get("kind") == "video" and res.get("clips") == n_detections,
+                str(res)[:120],
+            )
+            # The API-exported artifact must exist on disk AND be servable (audit #8).
+            api_art = data_dir / "history" / date / (res.get("name") or "")
+            check("api artifact on disk", res.get("name") and api_art.is_file())
+            if res.get("name"):
+                rs = client.get(f"/api/highlights/export/{date}/{res['name']}")
+                check("api artifact servable", rs.status_code == 200, f"status={rs.status_code}")
 
     # --- Source redaction survived the full pipeline (event store redacts;
     # export redacts again for share safety)

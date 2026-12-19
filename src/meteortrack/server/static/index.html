@@ -618,26 +618,114 @@
     const selectedIds = new Set();
 
     // Highlights export state (survives table re-renders).
-    const exportLinks = new Map();   // date -> { name, url }
-    const busyExports = new Set();   // dates currently exporting
+    const exportLinks = new Map();    // date -> { name, url }
+    const busyExports = new Set();    // dates currently exporting (kept until terminal state)
+    const exportProgress = new Map(); // date -> { done, total }
+    const exportTimers = new Map();   // date -> setInterval id
+    const exportPollFails = new Map();// date -> consecutive poll failures
+    const exportLastTick = new Map(); // date -> { key, at } stall-escape tracker
+
+    function stopExportPoll(date) {
+      const timer = exportTimers.get(date);
+      if (timer) { clearInterval(timer); exportTimers.delete(date); }
+      busyExports.delete(date);
+      exportProgress.delete(date);
+      exportPollFails.delete(date);
+      exportLastTick.delete(date);
+      updateExportButton(date);
+    }
+
+    // Direct DOM touch only: the 1s poll must NEVER call renderEvents (that
+    // would tear down the whole table every second during live detection).
+    function updateExportButton(date) {
+      const btn = document.querySelector('button[data-export-date="' + date + '"]');
+      if (!btn) return; // table re-render will pick state up from the maps
+      if (busyExports.has(date)) {
+        btn.disabled = true;
+        const p = exportProgress.get(date);
+        btn.textContent = (p && p.total)
+          ? t('events.exportingProgress', { done: p.done, total: p.total })
+          : t('events.exporting');
+      } else {
+        btn.disabled = false;
+        btn.textContent = exportLinks.has(date) ? t('events.exportAgain') : t('events.exportHighlights');
+      }
+    }
+
+    async function pollExport(date) {
+      let r;
+      try {
+        r = await api('/api/highlights/export/progress/' + encodeURIComponent(date));
+      } catch (e) {
+        r = null; // transport failure handled below
+      }
+      const state = r && r.state;
+      if (state !== 'running' && state !== 'done' && state !== 'failed' && state !== 'idle') {
+        const fails = (exportPollFails.get(date) || 0) + 1;
+        exportPollFails.set(date, fails);
+        if (fails >= 3) {
+          // Server unreachable / contract broken: stop and say so (Goldfish #12).
+          stopExportPoll(date);
+          showToast(t('toast.exportFail', { error: (r && (r.detail || r.raw)) || 'poll failed' }), 'err');
+        }
+        return;
+      }
+      exportPollFails.delete(date);
+      if (state === 'running') {
+        const done = r.done || 0, total = r.total || 0;
+        // Stall escape: if the counter has not moved for 10 minutes the
+        // worker is wedged; stop polling and re-enable the button so the
+        // user is never stuck watching a frozen "Exporting..." (audit #6).
+        const tick = exportLastTick.get(date);
+        const now = Date.now();
+        if (!tick || tick.done !== done || tick.total !== total) {
+          exportLastTick.set(date, { done, total, at: now });
+        } else if (now - tick.at > 600000) {
+          stopExportPoll(date);
+          showToast(t('toast.exportStalled'), 'err');
+          renderEvents(lastEvents);
+          return;
+        }
+        exportProgress.set(date, { done, total });
+        updateExportButton(date);
+        return;
+      }
+      // Terminal guard: concurrent immediate+interval polls must not both
+      // toast/act on the same terminal state (audit #5).
+      if (!busyExports.has(date)) return;
+      if (state === 'done' && r.result) {
+        exportLinks.set(date, {
+          name: r.result.name,
+          url: '/api/highlights/export/' + encodeURIComponent(date) + '/' + encodeURIComponent(r.result.name),
+        });
+        const kindKey = r.result.kind === 'video' ? 'toast.exportOkVideo' : 'toast.exportOkZip';
+        showToast(t(kindKey, { n: r.result.clips }), 'ok');
+      } else if (state === 'failed') {
+        showToast(t('toast.exportFail', { error: r.error || 'export failed' }), 'err');
+      }
+      // 'idle' (server restarted mid-export): silent reset.
+      stopExportPoll(date);
+      renderEvents(lastEvents); // table needs the fresh link/busy state once, at terminal
+    }
 
     async function exportHighlights(date) {
       if (busyExports.has(date)) return;
       busyExports.add(date);
+      updateExportButton(date);
       try {
-        renderEvents(lastEvents); // re-render to show busy state
         const r = await api('/api/highlights/export', {
           method: 'POST',
           body: JSON.stringify({ date }),
         });
         if (!r || r.detail) throw new Error((r && r.detail) || 'export failed');
-        exportLinks.set(date, { name: r.name, url: '/api/highlights/export/' + encodeURIComponent(date) + '/' + encodeURIComponent(r.name) });
-        const kindKey = r.kind === 'video' ? 'toast.exportOkVideo' : 'toast.exportOkZip';
-        showToast(t(kindKey, { n: r.clips }), 'ok');
+        // 202 accepted: keep the date busy until a terminal poll state.
+        if (!exportTimers.has(date)) {
+          exportTimers.set(date, setInterval(() => pollExport(date), 1000));
+        }
+        pollExport(date); // immediate first poll
       } catch (e) {
+        stopExportPoll(date);
         showToast(t('toast.exportFail', { error: (e && e.message) || String(e) }), 'err');
-      } finally {
-        busyExports.delete(date);
         renderEvents(lastEvents);
       }
     }
@@ -687,6 +775,7 @@
             await api('/api/history/date/' + encodeURIComponent(d), { method: 'DELETE' });
             selectedIds.clear();
             exportLinks.delete(d);
+            stopExportPoll(d); // clearing the date ends any in-flight poll UI
             showToast(t('toast.clearedDate', { date: d }), 'ok');
             refresh();
           };
@@ -696,9 +785,13 @@
             const exp = document.createElement('button');
             exp.className = 'secondary';
             exp.style.marginLeft = '8px';
+            exp.dataset.exportDate = d; // targeted by updateExportButton (no full re-render)
             if (busyExports.has(d)) {
               exp.disabled = true;
-              exp.textContent = t('events.exporting');
+              const p = exportProgress.get(d);
+              exp.textContent = (p && p.total)
+                ? t('events.exportingProgress', { done: p.done, total: p.total })
+                : t('events.exporting');
             } else {
               exp.textContent = exportLinks.has(d) ? t('events.exportAgain') : t('events.exportHighlights');
               exp.onclick = () => exportHighlights(d);

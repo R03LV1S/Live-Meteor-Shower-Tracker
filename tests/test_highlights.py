@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -235,12 +236,32 @@ def _client(tmp_path: Path):
     return TestClient(app, headers={"Host": "127.0.0.1"})
 
 
+def _poll_until_done(client, date: str, timeout_s: float = 15.0) -> dict:
+    """Poll the progress endpoint until a terminal state (EGM cycle #3)."""
+    import time as _time
+
+    deadline = _time.monotonic() + timeout_s
+    last = {}
+    while _time.monotonic() < deadline:
+        r = client.get(f"/api/highlights/export/progress/{date}")
+        assert r.status_code == 200, r.text
+        last = r.json()
+        if last.get("state") in ("done", "failed"):
+            return last
+        _time.sleep(0.05)
+    raise AssertionError(f"export never reached a terminal state: {last}")
+
+
 def test_api_export_and_serve_roundtrip(tmp_path: Path) -> None:
     client = _client(tmp_path)
     _make_tree(tmp_path, "2026-12-18", CLIPS)
     r = client.post("/api/highlights/export", json={"date": "2026-12-18"})
-    assert r.status_code == 200, r.text
-    body = r.json()
+    assert r.status_code == 202, r.text
+    started = r.json()
+    assert started == {"started": True, "date": "2026-12-18", "total": 2}
+    final = _poll_until_done(client, "2026-12-18")
+    assert final["state"] == "done", final
+    body = final["result"]
     assert body["kind"] == "video" and body["clips"] == 2
     assert "path" not in body  # no absolute-path leak
     url = f"/api/highlights/export/2026-12-18/{body['name']}"
@@ -263,7 +284,10 @@ def test_api_serve_route_containment(tmp_path: Path) -> None:
     client = _client(tmp_path)
     _make_tree(tmp_path, "2026-12-18", CLIPS)
     r = client.post("/api/highlights/export", json={"date": "2026-12-18"})
-    name = r.json()["name"]
+    assert r.status_code == 202, r.text
+    final = _poll_until_done(client, "2026-12-18")
+    assert final["state"] == "done"
+    name = final["result"]["name"]
     # Valid name serves.
     assert client.get(f"/api/highlights/export/2026-12-18/{name}").status_code == 200
     # Traversal / bad chars / wrong extension -> 400 or 404, never 200.
@@ -308,6 +332,176 @@ def test_manifest_redacts_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
         assert manifest["clips"][0]["file"] == "t00h00m01s000ms-aaaaaaaa.mp4"
         assert manifest["clips"][0]["event"]["confidence"] == 0.9
         assert result["note"] and "stitch failed" in result["note"]
+
+
+# ------------------------------------------------- EGM cycle #3: progress
+
+
+def test_progress_route_not_shadowed_by_file_route(tmp_path: Path) -> None:
+    """Goldfish #3 regression: /progress/{date} must win over {date}/{filename}."""
+    client = _client(tmp_path)
+    r = client.get("/api/highlights/export/progress/2026-12-18")
+    assert r.status_code == 200, r.text  # would be 404 if the file route shadowed it
+    assert r.json() == {"date": "2026-12-18", "state": "idle", "done": 0, "total": 0}
+    # Invalid date -> 404 (consistent with the file route).
+    assert client.get("/api/highlights/export/progress/not-a-date").status_code == 404
+
+
+def test_progress_endpoint_absent_in_overlay_only_app(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from meteortrack.server.app import create_overlay_only_app
+
+    app = create_overlay_only_app(data_dir=tmp_path / "data")
+    client = TestClient(app, headers={"Host": "127.0.0.1"})
+    assert client.get("/api/highlights/export/progress/2026-12-18").status_code == 404
+
+
+def test_on_progress_monotonic_and_exception_safe() -> None:
+    from meteortrack.highlights import export_highlights
+
+    data = _make_tree(Path(tempfile.mkdtemp()), "2026-12-18", CLIPS)
+    seen: list[tuple[int, int]] = []
+
+    def bad_reporter(done: int, total: int) -> None:
+        seen.append((done, total))
+        raise RuntimeError("broken UI reporter must not kill the export")
+
+    result = export_highlights(data, "2026-12-18", on_progress=bad_reporter)
+    assert result["kind"] == "video"
+    assert seen == [(1, 2), (2, 2)]  # monotonic, correct total, callback errors swallowed
+
+
+def test_prepare_validation_failures_do_not_leak_gate(tmp_path: Path) -> None:
+    from meteortrack.highlights import prepare_export, run_export
+
+    data = tmp_path / "data"
+    with pytest.raises(ValueError):
+        prepare_export(data, "2026-02-30")
+    with pytest.raises(ValueError):
+        prepare_export(data, "2026-12-18")  # nothing on disk
+    # Gate must still be free: a valid prepare after failures succeeds.
+    _make_tree(tmp_path, "2026-12-18", CLIPS)
+    ctx = prepare_export(data, "2026-12-18")
+    try:
+        out = run_export(ctx)
+        assert out["kind"] == "video"
+    finally:
+        pass  # run_export releases the gate in its finally
+
+
+def test_api_busy_second_post_gets_400(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Busy semantics under the new async contract, with deterministic drain."""
+    import time as _time
+
+    import meteortrack.server.app as app_mod
+
+    client = _client(tmp_path)
+    _make_tree(tmp_path, "2026-12-18", CLIPS)
+    real_run = app_mod.run_export
+
+    def slow_run(ctx, on_progress=None):
+        _time.sleep(1.0)
+        return real_run(ctx, on_progress=on_progress)
+
+    monkeypatch.setattr(app_mod, "run_export", slow_run)
+    r1 = client.post("/api/highlights/export", json={"date": "2026-12-18"})
+    assert r1.status_code == 202, r1.text
+    r2 = client.post("/api/highlights/export", json={"date": "2026-12-18"})
+    assert r2.status_code == 400
+    assert "already running" in r2.json()["detail"]
+    # Deterministic drain (Goldfish #8): join the worker before finishing.
+    # Snapshot the list: workers prune themselves in their finally (audit #4).
+    for th in list(client.app.state.export_workers):
+        th.join(timeout=15)
+    final = _poll_until_done(client, "2026-12-18")
+    assert final["state"] == "done"
+
+
+def test_api_failed_state_surfaces_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Any worker exception (not just ValueError) must reach the poller as failed."""
+    import meteortrack.server.app as app_mod
+
+    client = _client(tmp_path)
+    _make_tree(tmp_path, "2026-12-18", CLIPS)
+
+    from meteortrack import highlights as hl_mod
+
+    def boom(ctx, on_progress=None):
+        # The mock replaces run_export, so its finally (which normally
+        # releases the gate) never runs — release here or the module-global
+        # gate leaks into every later test in this process (audit #2).
+        try:
+            raise OSError("disk on fire")
+        finally:
+            try:
+                hl_mod._export_gate.release()
+            except RuntimeError:
+                pass
+
+    monkeypatch.setattr(app_mod, "run_export", boom)
+    r = client.post("/api/highlights/export", json={"date": "2026-12-18"})
+    assert r.status_code == 202
+    final = _poll_until_done(client, "2026-12-18")
+    assert final["state"] == "failed"
+    assert "disk on fire" in final["error"]
+    for th in list(client.app.state.export_workers):
+        th.join(timeout=15)
+
+
+def test_token_cas_stale_worker_cannot_clobber_newer_export(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Audit #9 regression: run_export releases the gate BEFORE the worker
+    wrapper writes its terminal state, so a newer export for the same date can
+    register in between. The stale worker's write must be skipped (token CAS).
+    """
+    import threading
+    import time as _time
+
+    import meteortrack.server.app as app_mod
+    from meteortrack import highlights as hl_mod
+
+    client = _client(tmp_path)
+    _make_tree(tmp_path, "2026-12-18", CLIPS)
+    calls: list[dict] = []
+    ev = threading.Event()
+
+    def fake_run(ctx, on_progress=None):
+        calls.append(ctx)
+        if len(calls) == 1:
+            ev.wait(timeout=10)
+            return {"ok": True, "kind": "video", "name": "stale-1.mp4", "clips": 2}
+        return {"ok": True, "kind": "video", "name": "fresh-2.mp4", "clips": 2}
+
+    monkeypatch.setattr(app_mod, "run_export", fake_run)
+    try:
+        r1 = client.post("/api/highlights/export", json={"date": "2026-12-18"})
+        assert r1.status_code == 202
+        deadline = _time.monotonic() + 5
+        while _time.monotonic() < deadline and len(calls) < 1:
+            _time.sleep(0.02)
+        assert len(calls) == 1, "worker1 never entered run_export"
+        # Simulate worker1's gate release without its terminal write, then
+        # start export 2 for the same date.
+        hl_mod._export_gate.release()
+        r2 = client.post("/api/highlights/export", json={"date": "2026-12-18"})
+        assert r2.status_code == 202
+        final = _poll_until_done(client, "2026-12-18")
+        assert final["state"] == "done"
+        assert final["result"]["name"] == "fresh-2.mp4"
+        # Now let worker1 finish: its CAS write must be discarded.
+        ev.set()
+        _time.sleep(0.3)
+        entry = client.get("/api/highlights/export/progress/2026-12-18").json()
+        assert entry["state"] == "done"
+        assert entry["result"]["name"] == "fresh-2.mp4", "stale worker clobbered the entry"
+    finally:
+        # fake_run bypasses run_export's finally; restore gate accounting.
+        try:
+            hl_mod._export_gate.release()
+        except RuntimeError:
+            pass
 
 
 def test_api_serve_rejects_part_file(tmp_path: Path) -> None:

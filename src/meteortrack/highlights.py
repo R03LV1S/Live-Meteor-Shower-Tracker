@@ -1,15 +1,19 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import threading
 import zipfile
+from collections.abc import Callable
 from datetime import UTC, datetime
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
+
+logger = logging.getLogger(__name__)
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _TS_NAME_RE = re.compile(r"^t(\d+)h(\d+)m(\d+)s(\d+)ms-(.+)$")
@@ -206,10 +210,16 @@ def _unique_path(path: Path) -> Path:
     return cand
 
 
-def _reencode_concat(clips: list[Path], out_path: Path, probe0: dict[str, Any]) -> Path | None:
+def _reencode_concat(
+    clips: list[Path],
+    out_path: Path,
+    probe0: dict[str, Any],
+    on_progress: ProgressCallback | None = None,
+) -> Path | None:
     """Decode+encode concat with a clean monotonic timeline (uniform params from
-    the first clip). Used when packet remux is unavailable (PyAV API limits) or
-    clips differ in codec/size. Cost is bounded: veryfast preset at source size."""
+    the first clip). The only verified-correct stitch path. Cost is bounded:
+    veryfast preset at source size. ``on_progress(done, total)`` fires after
+    each clip completes."""
     import av
 
     out: Any = None
@@ -228,7 +238,8 @@ def _reencode_concat(clips: list[Path], out_path: Path, probe0: dict[str, Any]) 
         out_stream.options = {"preset": "veryfast", "crf": "23"}
         out_tb = Fraction(1, rate)
         n = 0
-        for clip in clips:
+        total = len(clips)
+        for k, clip in enumerate(clips, start=1):
             container = av.open(str(clip))
             try:
                 for frame in container.decode(video=0):
@@ -239,6 +250,7 @@ def _reencode_concat(clips: list[Path], out_path: Path, probe0: dict[str, Any]) 
                         out.mux(packet)
             finally:
                 container.close()
+            _notify(on_progress, k, total)
         for packet in out_stream.encode():
             out.mux(packet)
         out.close()
@@ -317,14 +329,26 @@ def _prune_old_exports(date_dir: Path) -> None:
             pass
 
 
-def export_highlights(data_dir: str | Path, date: str) -> dict[str, Any]:
-    """Build a shareable highlight artifact for one date.
+ProgressCallback = Callable[[int, int], None]
 
-    Result kinds:
-    - "video": stitched MP4 (decode+encode concat at the first clip's params,
-      decode-verified before success)
-    - "zip":   bundle of original clips + manifest (only when stitching fails)
-    Orphan clips (event deleted/cleared) are never re-exported.
+
+def _notify(on_progress: ProgressCallback | None, done: int, total: int) -> None:
+    """Fire a progress callback; a broken reporter must never kill an export."""
+    if on_progress is None:
+        return
+    try:
+        on_progress(done, total)
+    except Exception:
+        logger.debug("export progress callback failed", exc_info=True)
+
+
+def prepare_export(data_dir: str | Path, date: str) -> dict[str, Any]:
+    """Validate + acquire the gate + gather clips (the synchronous 400 phase).
+
+    Raises ValueError for every client-error case (bad date, busy, no clips,
+    cap exceeded) and returns a context dict for :func:`run_export`. The gate
+    is held from a successful prepare until run_export's finally, so an
+    accepted export is never a lie about a queued job.
     """
     data_dir = Path(data_dir)
     if not _valid_date(date):
@@ -348,19 +372,64 @@ def export_highlights(data_dir: str | Path, date: str) -> dict[str, Any]:
                 f"{len(clips)} clips for {date} exceeds the export cap "
                 f"({_MAX_CLIPS_PER_EXPORT}); export a narrower range or clear older history"
             )
-        return _export_locked(data_dir, history_root, date, clips, idx, orphans)
+    except Exception:
+        _export_gate.release()  # never leak the gate on a validation failure
+        raise
+    return {
+        "data_dir": data_dir,
+        "history_root": history_root,
+        "date": date,
+        "clips": clips,
+        "idx": idx,
+        "orphans": orphans,
+    }
+
+
+def abort_export() -> None:
+    """Release the gate if prepare succeeded but the worker never started.
+
+    Call ONLY in the ``except`` branch around the worker thread spawn: a
+    misplaced call here would rip the gate out from under a running export
+    and permit two concurrent re-encodes (Goldfish #6b).
+    """
+    try:
+        _export_gate.release()
+    except RuntimeError:
+        # Not acquired by us — would mean a double-release bug upstream.
+        logger.warning("abort_export called without holding the export gate")
+
+
+def run_export(ctx: dict[str, Any], on_progress: ProgressCallback | None = None) -> dict[str, Any]:
+    """Execute a prepared export; ALWAYS releases the gate (finally)."""
+    try:
+        return _export_locked(ctx, on_progress=on_progress)
     finally:
         _export_gate.release()
 
 
-def _export_locked(
-    data_dir: Path,
-    history_root: Path,
-    date: str,
-    clips: list[Path],
-    idx: dict[str, dict[str, Any]],
-    orphans: int = 0,
+def export_highlights(
+    data_dir: str | Path, date: str, on_progress: ProgressCallback | None = None
 ) -> dict[str, Any]:
+    """Build a shareable highlight artifact for one date.
+
+    Result kinds:
+    - "video": stitched MP4 (decode+encode concat at the first clip's params,
+      decode-verified before success)
+    - "zip":   bundle of original clips + manifest (only when stitching fails)
+    Orphan clips (event deleted/cleared) are never re-exported.
+
+    ``on_progress(done, total)`` fires after each clip on the stitch/zip path.
+    """
+    ctx = prepare_export(data_dir, date)
+    return run_export(ctx, on_progress=on_progress)
+
+
+def _export_locked(ctx: dict[str, Any], on_progress: ProgressCallback | None = None) -> dict[str, Any]:
+    history_root: Path = ctx["history_root"]
+    date: str = ctx["date"]
+    clips: list[Path] = ctx["clips"]
+    idx: dict[str, dict[str, Any]] = ctx["idx"]
+    orphans: int = ctx["orphans"]
     stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     out_dir = history_root / date
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -382,7 +451,7 @@ def _export_locked(
     # either aborts with EINVAL (documented pattern, negative-dts lead-in) or
     # produces files that demux but never decode. Re-encode concat is the only
     # verified-correct stitch path; _verify_output decode-gates its result.
-    stitched = _reencode_concat(clips, part, probes[0])
+    stitched = _reencode_concat(clips, part, probes[0], on_progress=on_progress)
     if stitched is not None:
         try:
             _atomic_replace(part, target)
@@ -404,9 +473,10 @@ def _export_locked(
     manifest = []
     skipped_vanished = 0
     seen_arcnames: set[str] = set()
+    total_zip = len(clips)
     try:
         with zipfile.ZipFile(part, "w", zipfile.ZIP_STORED) as zf:
-            for clip, probe in zip(clips, probes, strict=True):
+            for k, (clip, probe) in enumerate(zip(clips, probes, strict=True), start=1):
                 try:
                     arcname = clip.name
                     n = 1
@@ -417,20 +487,21 @@ def _export_locked(
                     zf.write(clip, arcname=arcname)
                 except OSError:
                     skipped_vanished += 1  # vanished mid-export (prune/clear)
-                    continue
-                info = idx.get(_id8_from_clip(clip)) or {}
-                manifest.append(
-                    {
-                        "file": arcname,
-                        "event": {
-                            "occurred_at_utc": info.get("occurred_at_utc"),
-                            "t_ms": info.get("t_ms"),
-                            "confidence": info.get("confidence"),
-                            "source": _redact_for_share(info.get("source")),
-                        },
-                        "probe": probe,
-                    }
-                )
+                else:
+                    info = idx.get(_id8_from_clip(clip)) or {}
+                    manifest.append(
+                        {
+                            "file": arcname,
+                            "event": {
+                                "occurred_at_utc": info.get("occurred_at_utc"),
+                                "t_ms": info.get("t_ms"),
+                                "confidence": info.get("confidence"),
+                                "source": _redact_for_share(info.get("source")),
+                            },
+                            "probe": probe,
+                        }
+                    )
+                _notify(on_progress, k, total_zip)
             zf.writestr("manifest.json", json.dumps({"date": date, "clips": manifest}, indent=2))
             zf.writestr("README.txt", _BUNDLE_README)
         _atomic_replace(part, zip_target)

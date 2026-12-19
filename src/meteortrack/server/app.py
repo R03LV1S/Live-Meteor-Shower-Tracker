@@ -4,6 +4,7 @@ import asyncio
 import base64
 import logging
 import re
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -20,7 +21,13 @@ from meteortrack.contracts import (
 )
 from meteortrack.detection_grid import compute_grid
 from meteortrack.events.store import EventStore
-from meteortrack.highlights import _safe_export_name, _valid_date, export_highlights
+from meteortrack.highlights import (
+    _safe_export_name,
+    _valid_date,
+    abort_export,
+    prepare_export,
+    run_export,
+)
 from meteortrack.ingest.devices import list_devices
 from meteortrack.ingest.supervisor import StreamSupervisor
 from meteortrack.overlay_style import load_style, save_style
@@ -293,6 +300,10 @@ def create_app(
                         art.unlink()
                 except OSError:
                     pass
+        # ...and its progress-registry entry, so polling after a clear reports
+        # "idle" instead of a stale result whose file no longer exists (audit #7).
+        with app.state.export_registry_lock:
+            app.state.export_registry.pop(date, None)
         _broadcast(WSEnvelope(type="counter_state", payload=c.model_dump(mode="json")))
         return {"ok": True, "date": date, "counter": c.model_dump(mode="json")}
 
@@ -418,15 +429,137 @@ def create_app(
                     return FileResponse(cand)
         raise HTTPException(status_code=404, detail="not found")
 
-    @app.post("/api/highlights/export")
-    async def highlights_export(payload: dict[str, Any]) -> dict[str, Any]:
+    # Per-date export progress registry (EGM cycle #3). Lives on app.state so
+    # each TestClient/app instance is isolated; ephemeral by design — after a
+    # server restart the progress endpoint honestly reports "idle".
+    # Each entry carries a per-run token: the gate releases inside run_export
+    # BEFORE this worker writes its terminal state, so a newer export for the
+    # same date can register "running" in between — a stale worker must never
+    # clobber it (Goldfish #4). Writers compare-and-set on the token.
+    app.state.export_registry = {}
+    app.state.export_registry_lock = threading.Lock()
+    app.state.export_workers = []  # test seam: join workers to drain deterministically
+    app.state._export_run_counter = 0
+
+    @app.post(
+        "/api/highlights/export",
+        responses={
+            202: {
+                "description": (
+                    "Export started; poll GET /api/highlights/export/progress/{date}"
+                )
+            }
+        },
+    )
+    async def highlights_export(payload: dict[str, Any]) -> JSONResponse:
         date = str(payload.get("date") or "")
         if not _valid_date(date):
             raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
+        # Synchronous validation phase: every 400 case (bad date, busy, no
+        # clips, cap) resolves before anything spawns; the gate is held from
+        # here until the worker's finally, so 202 never lies about a queue.
         try:
-            return await asyncio.to_thread(export_highlights, app.state.data_dir, date)
+            ctx = await asyncio.to_thread(prepare_export, app.state.data_dir, date)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
+        total = len(ctx["clips"])
+        registry: dict[str, Any] = app.state.export_registry
+        reg_lock: threading.Lock = app.state.export_registry_lock
+        app.state._export_run_counter += 1
+        token = app.state._export_run_counter
+
+        def _entry_locked() -> dict[str, Any] | None:
+            entry = registry.get(date)
+            if entry is not None and entry.get("_token") != token:
+                return None  # a newer export for this date owns the entry
+            return entry
+
+        with reg_lock:
+            registry[date] = {
+                "state": "running",
+                "done": 0,
+                "total": total,
+                "_token": token,
+            }
+
+        def on_progress(done: int, tot: int) -> None:
+            with reg_lock:
+                entry = _entry_locked()
+                if entry is not None and entry.get("state") == "running":
+                    # (done, total) from the callback are authoritative: the
+                    # probe phase may drop unreadable clips (Goldfish #9).
+                    # High-water clamp: a stitch->zip fallback restarts its
+                    # counter at 1 and must never show regression (audit #1).
+                    entry["done"] = max(entry["done"], done)
+                    entry["total"] = tot
+
+        def worker(holder: dict[str, Any]) -> None:
+            try:
+                result = run_export(ctx, on_progress=on_progress)
+            except Exception as e:  # noqa: BLE001 - any failure surfaces to the poller
+                with reg_lock:
+                    entry = _entry_locked()
+                    if entry is not None:
+                        entry.update({"state": "failed", "result": None, "error": str(e)})
+                return
+            finally:
+                # Prune this finished thread from the test/drain seam so the
+                # list cannot grow for the app's lifetime (audit #4).
+                th = holder.get("th")
+                if th is not None:
+                    try:
+                        app.state.export_workers.remove(th)
+                    except ValueError:
+                        pass
+            with reg_lock:
+                entry = _entry_locked()
+                if entry is not None:
+                    # Preserve the last authoritative done/total from progress.
+                    entry.update({"state": "done", "result": result, "error": None})
+
+        holder: dict[str, Any] = {}
+        try:
+            th = threading.Thread(
+                target=worker, args=(holder,), name=f"highlights-export-{date}", daemon=True
+            )
+            app.state.export_workers.append(th)
+            holder["th"] = th
+            th.start()
+        except Exception as spawn_err:
+            # Thread spawn failed: release the gate and never keep a 202.
+            try:
+                app.state.export_workers.remove(th)
+            except (NameError, ValueError):
+                pass
+            abort_export()
+            with reg_lock:
+                entry = _entry_locked()
+                if entry is not None:
+                    registry.pop(date, None)
+            raise HTTPException(
+                status_code=500, detail="could not start export worker"
+            ) from spawn_err
+
+        # NOTE: `total` here is the PREPARED clip count; once progress ticks
+        # fire, the registry total (post-probe) is authoritative (audit #10).
+        return JSONResponse(
+            status_code=202, content={"started": True, "date": date, "total": total}
+        )
+
+    # Registered BEFORE the {date}/{filename} route so the literal "progress"
+    # segment can never be captured as a date parameter (Goldfish #3).
+    # Invalid date -> 404, consistent with the sibling file route.
+    @app.get("/api/highlights/export/progress/{date}")
+    def highlights_progress(date: str) -> dict[str, Any]:
+        if not _valid_date(date):
+            raise HTTPException(status_code=404, detail="not found")
+        registry: dict[str, Any] = app.state.export_registry
+        with app.state.export_registry_lock:
+            entry = registry.get(date)
+            entry = {k: v for k, v in entry.items() if not k.startswith("_")} if entry else None
+        if entry is None:
+            return {"date": date, "state": "idle", "done": 0, "total": 0}
+        return {"date": date, **entry}
 
     @app.get("/api/highlights/export/{date}/{filename}")
     def highlights_file(date: str, filename: str) -> FileResponse:

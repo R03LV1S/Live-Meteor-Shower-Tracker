@@ -12,6 +12,8 @@ https://github.com/google/elephant-goldfish-model for the method.
 | `highlights-export/design_draft.md` | EGM cycle #1 design (revised post-Goldfish; see §9 decisions log) | implemented |
 | `watchdog/concepts_brief.md` | EGM cycle #2 brainstorm: silent-hang / crash-loop / exit-code gaps | done |
 | `watchdog/design_draft.md` | EGM cycle #2 design: heartbeat + stall watchdog + crash breaker (revised post-Goldfish; §9 decisions log) | implemented |
+| `export-progress/concepts_brief.md` | EGM cycle #3 brainstorm: progress-vs-hung ambiguity on long exports | done |
+| `export-progress/design_draft.md` | EGM cycle #3 design: 202 + per-date registry + progress poll (architect-consulted; post-Goldfish §10) | implemented |
 
 Review reports (when produced): `zoom_out_report.md`, `comprehension_report.md`,
 `critic_report.md`, `implementation_readiness_report.md`,
