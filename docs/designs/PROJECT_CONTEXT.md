@@ -66,13 +66,14 @@ node --check <extracted inline JS>   # for dashboard/overlay edits
 Shipped: detection pipeline, live counting, overlay, clips (Low/2K/4K tiers),
 snapshots with streak + grid cell, detection map with hot zones, history with
 date/run folders + multi-select delete, exclusion mask editor (live apply),
-profiles, overlay styles (schemes, gradient text, glow levels), i18n (7 languages),
+profiles, overlay styles (schemes, gradient text, glow levels), i18n
+(13 languages incl. RTL ar/fa),
 light/dark theme, drag-and-drop, first-run shortcut prompt, onboarding card,
 highlights export per date (stitched MP4 or zip bundle; EGM cycle #1),
 long-run watchdog (worker heartbeat + stall restart + crash-loop breaker +
 exit-code surfacing; EGM cycle #2), export progress feedback (202 + per-date
 registry + 1 s poll with done/total; EGM cycle #3).
-Known open gaps: translations beyond 7 languages; light-theme pixel review;
+Known open gaps: light-theme pixel review;
 export cancellation for very long nights.
 
 ## EGM workflow notes
