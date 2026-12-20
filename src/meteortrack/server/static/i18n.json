@@ -212,7 +212,10 @@
       "toast.snapMissing": "Snapshot not found on disk.",
       "toast.starting": "Starting stream…",
       "toast.stopping": "Stopping…",
-      "toast.styleSaved": "Overlay style saved — OBS updates live."
+      "toast.styleSaved": "Overlay style saved — OBS updates live.",
+      "nav.live": "🌠 Live",
+      "nav.maskMap": "🎯 Mask & Map",
+      "nav.overlayStyle": "✨ Overlay Style"
     },
     "es": {
       "banner.starting": "Iniciando…",
@@ -359,7 +362,10 @@
       "toast.snapMissing": "Captura no encontrada en disco.",
       "toast.starting": "Iniciando stream…",
       "toast.stopping": "Deteniendo…",
-      "toast.styleSaved": "Estilo de capa guardado — OBS se actualiza en vivo."
+      "toast.styleSaved": "Estilo de capa guardado — OBS se actualiza en vivo.",
+      "nav.live": "🌠 En vivo",
+      "nav.maskMap": "🎯 Máscara y mapa",
+      "nav.overlayStyle": "✨ Estilo de overlay"
     },
     "fr": {
       "banner.starting": "Démarrage…",
@@ -506,7 +512,10 @@
       "toast.snapMissing": "Capture introuvable sur le disque.",
       "toast.starting": "Démarrage du stream…",
       "toast.stopping": "Arrêt…",
-      "toast.styleSaved": "Style de superposition enregistré — OBS se met à jour en direct."
+      "toast.styleSaved": "Style de superposition enregistré — OBS se met à jour en direct.",
+      "nav.live": "🌠 En direct",
+      "nav.maskMap": "🎯 Masque & carte",
+      "nav.overlayStyle": "✨ Style de superposition"
     },
     "ru": {
       "banner.starting": "Запуск…",
@@ -653,7 +662,10 @@
       "toast.snapMissing": "Снимок не найден на диске.",
       "toast.starting": "Запуск потока…",
       "toast.stopping": "Остановка…",
-      "toast.styleSaved": "Стиль оверлея сохранён — OBS обновляется вживую."
+      "toast.styleSaved": "Стиль оверлея сохранён — OBS обновляется вживую.",
+      "nav.live": "🌠 Эфир",
+      "nav.maskMap": "🎯 Маска и карта",
+      "nav.overlayStyle": "✨ Стиль оверлея"
     },
     "zh": {
       "banner.starting": "启动中…",
@@ -800,7 +812,10 @@
       "toast.snapMissing": "磁盘上找不到快照。",
       "toast.starting": "正在启动流…",
       "toast.stopping": "正在停止…",
-      "toast.styleSaved": "叠加层样式已保存——OBS 实时更新。"
+      "toast.styleSaved": "叠加层样式已保存——OBS 实时更新。",
+      "nav.live": "🌠 实时",
+      "nav.maskMap": "🎯 遮罩与地图",
+      "nav.overlayStyle": "✨ 叠加层样式"
     },
     "ar": {
       "banner.starting": "جارٍ البدء…",
@@ -947,7 +962,10 @@
       "toast.snapMissing": "لم توجد اللقطة على القرص.",
       "toast.starting": "جارٍ بدء البث…",
       "toast.stopping": "جارٍ الإيقاف…",
-      "toast.styleSaved": "حُفظ نمط الطبقة — يتحدث OBS مباشرة."
+      "toast.styleSaved": "حُفظ نمط الطبقة — يتحدث OBS مباشرة.",
+      "nav.live": "🌠 مباشر",
+      "nav.maskMap": "🎯 القناع والخريطة",
+      "nav.overlayStyle": "✨ نمط التراكب"
     },
     "fa": {
       "banner.starting": "در حال شروع…",
@@ -1094,7 +1112,10 @@
       "toast.snapMissing": "اسنپ‌شات روی دیسک پیدا نشد.",
       "toast.starting": "شروع جریان…",
       "toast.stopping": "در حال توقف…",
-      "toast.styleSaved": "سبک لایه ذخیره شد — OBS زنده به‌روز می‌شود."
+      "toast.styleSaved": "سبک لایه ذخیره شد — OBS زنده به‌روز می‌شود.",
+      "nav.live": "🌠 زنده",
+      "nav.maskMap": "🎯 ماسک و نقشه",
+      "nav.overlayStyle": "✨ ظاهر هم‌پوشانی"
     },
     "pt": {
       "banner.starting": "Iniciando…",
@@ -1241,7 +1262,10 @@
       "toast.snapMissing": "Instantâneo não encontrado no disco.",
       "toast.starting": "Iniciando transmissão…",
       "toast.stopping": "Parando…",
-      "toast.styleSaved": "Estilo do overlay salvo — o OBS atualiza ao vivo."
+      "toast.styleSaved": "Estilo do overlay salvo — o OBS atualiza ao vivo.",
+      "nav.live": "🌠 Ao vivo",
+      "nav.maskMap": "🎯 Máscara e mapa",
+      "nav.overlayStyle": "✨ Estilo do overlay"
     },
     "de": {
       "banner.starting": "Startet…",
@@ -1388,7 +1412,10 @@
       "toast.snapMissing": "Snapshot nicht auf der Festplatte gefunden.",
       "toast.starting": "Stream wird gestartet…",
       "toast.stopping": "Wird gestoppt…",
-      "toast.styleSaved": "Overlay-Stil gespeichert — OBS aktualisiert live."
+      "toast.styleSaved": "Overlay-Stil gespeichert — OBS aktualisiert live.",
+      "nav.live": "🌠 Live",
+      "nav.maskMap": "🎯 Maske & Karte",
+      "nav.overlayStyle": "✨ Overlay-Stil"
     },
     "ja": {
       "banner.starting": "起動中…",
@@ -1535,7 +1562,10 @@
       "toast.snapMissing": "スナップショットがディスクに見つかりません。",
       "toast.starting": "配信を開始しています…",
       "toast.stopping": "停止しています…",
-      "toast.styleSaved": "オーバーレイスタイルを保存 — OBSにライブ反映。"
+      "toast.styleSaved": "オーバーレイスタイルを保存 — OBSにライブ反映。",
+      "nav.live": "🌠 ライブ",
+      "nav.maskMap": "🎯 マスクとマップ",
+      "nav.overlayStyle": "✨ オーバーレイ設定"
     },
     "ko": {
       "banner.starting": "시작 중…",
@@ -1682,7 +1712,10 @@
       "toast.snapMissing": "디스크에서 스냅샷을 찾을 수 없습니다.",
       "toast.starting": "스트림 시작 중…",
       "toast.stopping": "중지 중…",
-      "toast.styleSaved": "오버레이 스타일 저장 — OBS에 실시간 반영."
+      "toast.styleSaved": "오버레이 스타일 저장 — OBS에 실시간 반영.",
+      "nav.live": "🌠 라이브",
+      "nav.maskMap": "🎯 마스크 및 지도",
+      "nav.overlayStyle": "✨ 오버레이 스타일"
     },
     "it": {
       "banner.starting": "Avvio…",
@@ -1829,7 +1862,10 @@
       "toast.snapMissing": "Snapshot non trovato su disco.",
       "toast.starting": "Avvio stream…",
       "toast.stopping": "Arresto…",
-      "toast.styleSaved": "Stile overlay salvato — OBS si aggiorna al volo."
+      "toast.styleSaved": "Stile overlay salvato — OBS si aggiorna al volo.",
+      "nav.live": "🌠 Live",
+      "nav.maskMap": "🎯 Maschera e mappa",
+      "nav.overlayStyle": "✨ Stile overlay"
     },
     "tr": {
       "banner.starting": "Başlatılıyor…",
@@ -1976,7 +2012,10 @@
       "toast.snapMissing": "Anlık görüntü diskte bulunamadı.",
       "toast.starting": "Yayın başlatılıyor…",
       "toast.stopping": "Durduruluyor…",
-      "toast.styleSaved": "Overlay stili kaydedildi — OBS canlı günceller."
+      "toast.styleSaved": "Overlay stili kaydedildi — OBS canlı günceller.",
+      "nav.live": "🌠 Canlı",
+      "nav.maskMap": "🎯 Maske ve Harita",
+      "nav.overlayStyle": "✨ Katman Stili"
     }
   }
 }

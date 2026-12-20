@@ -37,11 +37,13 @@ def test_every_language_matches_en_placeholders() -> None:
 
 def test_index_html_only_references_known_keys() -> None:
     html = (I18N_PATH.parent / "index.html").read_text(encoding="utf-8")
+    js = (I18N_PATH.parent / "app.js").read_text(encoding="utf-8")
+    combined = html + "\n" + js
     keys = set(re.findall(r'data-i18n(?:-title|-placeholder|-tip)?="([^"]+)"', html))
     # JS-side t('key'...) literals are invisible to the attribute scan. Match
     # the key as the FIRST argument so var-args calls like
     # t('toast.exportFail', { error }) are also caught (adversarial review #2).
-    keys |= set(re.findall(r"\bt\(\s*'([^']+)'", html))
+    keys |= set(re.findall(r"\bt\(\s*'([^']+)'", combined))
     # Keys passed indirectly (e.g. stored in variables/ternaries) never appear
     # as t('literal'); scan every quoted literal in a namespace that exists in
     # the en dictionary so variable-passed keys are still gated. Namespaces
@@ -50,11 +52,11 @@ def test_index_html_only_references_known_keys() -> None:
     namespaces = {k.split(".")[0] for k in en if "." in k}
     keys |= {
         lit
-        for lit in re.findall(r"'([a-z][A-Za-z0-9_]*\.[A-Za-z][A-Za-z0-9_.]*)'", html)
+        for lit in re.findall(r"'([a-z][A-Za-z0-9_]*\.[A-Za-z][A-Za-z0-9_.]*)'", combined)
         if lit.split(".")[0] in namespaces
     }
     unknown = keys - set(en)
-    assert not unknown, f"index.html references missing keys: {sorted(unknown)}"
+    assert not unknown, f"index.html/app.js references missing keys: {sorted(unknown)}"
 
 
 def test_routes_serve_i18n_and_initial_source(tmp_path: Path) -> None:
@@ -72,5 +74,7 @@ def test_routes_serve_i18n_and_initial_source(tmp_path: Path) -> None:
     r = client.get("/i18n.json")
     assert r.status_code == 200
     assert "en" in r.json()["translations"]
+    assert client.get("/styles.css").status_code == 200
+    assert client.get("/app.js").status_code == 200
     r2 = client.get("/api/initial-source")
     assert r2.json() == {"source": "C:\\videos\\meteor.mp4", "source_type": "file"}

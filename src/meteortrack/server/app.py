@@ -262,6 +262,14 @@ def create_app(
     def i18n_json() -> FileResponse:
         return FileResponse(STATIC_DIR / "i18n.json", media_type="application/json")
 
+    @app.get("/styles.css", include_in_schema=False)
+    def styles_css() -> FileResponse:
+        return FileResponse(STATIC_DIR / "styles.css", media_type="text/css")
+
+    @app.get("/app.js", include_in_schema=False)
+    def app_js() -> FileResponse:
+        return FileResponse(STATIC_DIR / "app.js", media_type="application/javascript")
+
     @app.get("/api/initial-source")
     def initial_source_route() -> dict[str, Any]:
         return {
