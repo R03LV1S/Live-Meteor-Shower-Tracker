@@ -53,7 +53,17 @@ The dashboard binds to `127.0.0.1:8765` by default.
 
 ### Part 1 — First time only (the script does the work for you)
 
-1. **Download this project**: click the green **Code** button on this page → **Download ZIP**, then unzip it somewhere easy, like your Desktop.
+1. **Download this project with git** (not the ZIP button — the ZIP leaves out the detection engine):
+
+   - Install **git** once: https://git-scm.com → download → Next-Next-Finish installer.
+   - Then double-click **Git Bash** (installed with git) and paste these two lines:
+
+     ```bash
+     cd ~/Desktop
+     git clone --recurse-submodules https://github.com/R03LV1S/live-meteor-shower-tracker.git
+     ```
+
+   This creates a `live-meteor-shower-tracker` folder on your Desktop with everything included. (If you already cloned without the `--recurse-submodules` part, run `git submodule update --init --recursive` inside the folder — the launcher also does this for you automatically.)
 2. **Start it:**
    - **Windows:** double-click `run.bat` in the project folder.
    - **macOS / Linux:** double-click `run.sh` (or in Terminal: `./run.sh`).
@@ -128,6 +138,7 @@ Details: painted regions are stored as black = excluded (the MetDetPy mask conve
 
 | Problem | Fix |
 | --- | --- |
+| Error mentions `No module named 'metlib'` / `Failed to import MetDetPy` | The detection engine (a git submodule) wasn't downloaded — ZIP downloads and plain clones don't include it. The launcher tries to fix this automatically. If it asks for git, install it from https://git-scm.com and re-run; or run `git submodule update --init --recursive` inside the project folder (or re-clone with `--recurse-submodules`). |
 | `run.bat` flashes and closes | It now pauses on errors. If it still closes, open a terminal in the project folder and run `uv run python -m meteortrack.bootstrap --serve` to see the error message. |
 | Setup takes very long / fails | The first run downloads several hundred MB. If it fails, re-run the script (it resumes), or check your internet connection. |
 | Page won't open at http://127.0.0.1:8765 | Make sure the terminal window is still open and shows the server started. Try the exact address, including `http://`. |
