@@ -475,17 +475,23 @@ def _encode_clip(frames: list[tuple[int, np.ndarray]], out_path: Path, fps: floa
         return False
     frames = sorted(frames, key=lambda t: t[0])
     h, w = frames[0][1].shape[:2]
+    # libx264 yuv420p requires even width and height.
+    ew, eh = w - (w % 2), h - (h % 2)
+    if ew <= 0 or eh <= 0:
+        return False
     try:
         import av
 
         container = av.open(str(out_path), "w")
         stream = container.add_stream("libx264", rate=max(1, int(round(fps))))
-        stream.width = w
-        stream.height = h
+        stream.width = ew
+        stream.height = eh
         stream.pix_fmt = "yuv420p"
         stream.options = {"preset": "veryfast", "crf": "23"}
         for _, fr in frames:
             bgr = fr if fr.ndim == 3 else cv2.cvtColor(fr, cv2.COLOR_GRAY2BGR)
+            if bgr.shape[0] != eh or bgr.shape[1] != ew:
+                bgr = bgr[:eh, :ew]
             rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
             vframe = av.VideoFrame.from_ndarray(rgb, format="rgb24")
             for packet in stream.encode(vframe):
@@ -516,6 +522,29 @@ def _encode_clip(frames: list[tuple[int, np.ndarray]], out_path: Path, fps: floa
         return False
 
 
+def _decode_jpeg_window(
+    jpeg_ring: deque[tuple[int, bytes]],
+    lo: int,
+    hi: int,
+    max_height: int | None = None,
+) -> list[tuple[int, np.ndarray]]:
+    sel: list[tuple[int, np.ndarray]] = []
+    for fi, buf in list(jpeg_ring):
+        if lo <= fi <= hi:
+            img = cv2.imdecode(np.frombuffer(buf, np.uint8), cv2.IMREAD_COLOR)
+            if img is None:
+                continue
+            if max_height and img.shape[0] > max_height:
+                scale = max_height / float(img.shape[0])
+                img = cv2.resize(
+                    img,
+                    (max(1, int(round(img.shape[1] * scale))), int(max_height)),
+                    interpolation=cv2.INTER_AREA,
+                )
+            sel.append((fi, img))
+    return sel
+
+
 def _save_clip_mp4(
     ring: deque[tuple[int, np.ndarray]],
     rec_start: int | None,
@@ -525,12 +554,14 @@ def _save_clip_mp4(
     ev: dict[str, Any],
     fullres_ring: deque[tuple[int, bytes]] | None = None,
     max_height: int | None = None,
+    clip_ring: deque[tuple[int, bytes]] | None = None,
 ) -> str | None:
     """Clip the detection: 1s before start_frame through 1s after end_frame.
 
     Prefers the source-resolution JPEG ring (2k/4k clip tiers); falls back to
-    the runtime-resized ring ("low" tier). ``max_height`` caps the output
-    height (downscale only, never upscale).
+    the runtime-resized ring ("low" tier) and then the longer JPEG-compressed
+    ``clip_ring`` (handles collector buffering delays). ``max_height`` caps the
+    output height (downscale only, never upscale).
     """
     pad = max(1, int(round(float(fps))))  # ~1 second pre and post
     lo = (rec_start if rec_start is not None else 0) - pad
@@ -538,27 +569,16 @@ def _save_clip_mp4(
     clips_dir.mkdir(parents=True, exist_ok=True)
     out = clips_dir / _clip_name_for(ev)
     if fullres_ring:
-        sel: list[tuple[int, np.ndarray]] = []
-        for fi, buf in list(fullres_ring):
-            if lo <= fi <= hi:
-                img = cv2.imdecode(np.frombuffer(buf, np.uint8), cv2.IMREAD_COLOR)
-                if img is None:
-                    continue
-                if max_height and img.shape[0] > max_height:
-                    scale = max_height / float(img.shape[0])
-                    img = cv2.resize(
-                        img,
-                        (max(1, int(round(img.shape[1] * scale))), int(max_height)),
-                        interpolation=cv2.INTER_AREA,
-                    )
-                sel.append((fi, img))
+        sel = _decode_jpeg_window(fullres_ring, lo, hi, max_height=max_height)
         if sel and _encode_clip(sel, out, fps):
             return str(out)
     sel_runtime = [(fi, f) for (fi, f) in list(ring) if lo <= fi <= hi]
-    if not sel_runtime:
-        return None
-    if _encode_clip(sel_runtime, out, fps):
+    if sel_runtime and _encode_clip(sel_runtime, out, fps):
         return str(out)
+    if clip_ring:
+        sel_jpg = _decode_jpeg_window(clip_ring, lo, hi)
+        if sel_jpg and _encode_clip(sel_jpg, out, fps):
+            return str(out)
     return None
 
 
@@ -747,7 +767,8 @@ def worker_main(
         clip_quality = str(getattr(cfg, "clip_quality", "low")).lower()
         full_res_enabled = clip_quality in ("2k", "4k")
         clip_max_height = 1440 if clip_quality == "2k" else (2160 if clip_quality == "4k" else None)
-        fullres_ring: deque[tuple[int, bytes]] = deque(maxlen=150)
+        fullres_ring: deque[tuple[int, bytes]] = deque(maxlen=900)
+        clip_ring: deque[tuple[int, bytes]] = deque(maxlen=900)
         VideoWrapperCls = _make_video_wrapper_cls(
             resolved, cfg, instance_registry=wrapper_instances
         )
@@ -808,6 +829,14 @@ def worker_main(
                             fullres_ring.append((int(index), buf.tobytes()))
                     except Exception:
                         pass
+            else:
+                # Keep a ~30s JPEG-compressed runtime ring for clip export after collector delay.
+                try:
+                    ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
+                    if ok:
+                        clip_ring.append((int(index), buf.tobytes()))
+                except Exception:
+                    pass
 
         video_loader = VideoLoaderCls(
             VideoWrapperCls,
@@ -984,6 +1013,7 @@ def worker_main(
                         ev,
                         fullres_ring=fullres_ring,
                         max_height=clip_max_height,
+                        clip_ring=clip_ring,
                     )
                     if clip_path:
                         ev["clip_path"] = clip_path
@@ -1053,6 +1083,7 @@ def worker_main(
                     ev,
                     fullres_ring=fullres_ring,
                     max_height=clip_max_height,
+                    clip_ring=clip_ring,
                 )
                 if clip_path:
                     ev["clip_path"] = clip_path

@@ -135,3 +135,42 @@ def test_save_clip_mp4_max_height_downscales(tmp_path: Path) -> None:
         stream = c.streams.video[0]
         assert stream.height == 60
         assert stream.width == 80  # aspect preserved
+
+
+def test_save_clip_mp4_falls_back_to_clip_ring_after_runtime_rollover(tmp_path: Path) -> None:
+    """When the short runtime ring has rolled past the event, clip_ring still supplies frames."""
+    import av
+    import cv2
+
+    from meteortrack.detector.metdet_adapter import _save_clip_mp4
+
+    # Runtime ring only has frames 300..389, while event was at frames 50..55.
+    runtime_ring = deque(
+        (fi, np.zeros((54, 96, 3), dtype=np.uint8)) for fi in range(300, 390)
+    )
+    clip_ring = deque()
+    for fi in range(0, 390):
+        img = np.full((54, 96, 3), fi % 255, dtype=np.uint8)
+        ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])
+        assert ok
+        clip_ring.append((fi, buf.tobytes()))
+
+    ev = {"event_id": "cccc0000-1", "t_ms": 2000}
+    out = _save_clip_mp4(runtime_ring, 50, 55, 25.0, tmp_path, ev, clip_ring=clip_ring)
+    assert out is not None
+    with av.open(str(Path(out))) as c:
+        n = sum(1 for _ in c.decode(video=0))
+    assert n >= 45
+
+
+def test_save_clip_mp4_handles_odd_dimensions(tmp_path: Path) -> None:
+    import av
+
+    from meteortrack.detector.metdet_adapter import _save_clip_mp4
+
+    ring = deque((fi, np.zeros((55, 97, 3), dtype=np.uint8)) for fi in range(20))
+    out = _save_clip_mp4(ring, 5, 10, 25.0, tmp_path, {"event_id": "oooo0000-1", "t_ms": 500})
+    assert out is not None
+    with av.open(str(Path(out))) as c:
+        stream = c.streams.video[0]
+        assert stream.width == 96 and stream.height == 54

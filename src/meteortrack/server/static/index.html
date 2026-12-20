@@ -308,7 +308,7 @@
   <div class="lightbox" id="lightbox" hidden>
     <div class="lb-inner">
       <button class="lb-close" id="lbClose" data-i18n-title="lb.close" title="Close">✕</button>
-      <video id="lbVideo" controls hidden style="max-width:92vw; max-height:60vh; border-radius:8px; border:1px solid #3a4a7a; display:block; margin:0 auto 10px; background:#000;"></video>
+      <video id="lbVideo" controls hidden style="max-width:92vw; max-height:60vh; border-radius:8px; border:1px solid #3a4a7a; margin:0 auto 10px; background:#000;"></video>
       <div class="lb-imgwrap">
         <img id="lbImg" alt="detection snapshot" />
         <div class="lb-grid" id="lbGrid"></div>
@@ -487,6 +487,8 @@
     function closeLightbox() {
       lightbox.hidden = true;
       const v = document.getElementById('lbVideo');
+      v.hidden = true;
+      v.style.display = 'none';
       try { v.pause(); v.removeAttribute('src'); v.load(); } catch {}
     }
     lightbox.addEventListener('click', (ev) => { if (ev.target === lightbox) closeLightbox(); });
@@ -500,9 +502,11 @@
         const cname = String(e.clip_path).split(/[/\\]/).pop();
         vid.src = '/api/clips/' + encodeURIComponent(cname);
         vid.hidden = false;
+        vid.style.display = 'block';
         vid.currentTime = 0;
       } else {
         vid.hidden = true;
+        vid.style.display = 'none';
         vid.removeAttribute('src');
       }
       const name = e.snapshot_path ? String(e.snapshot_path).split(/[/\\]/).pop() : '';
