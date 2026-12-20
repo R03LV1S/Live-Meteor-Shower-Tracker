@@ -495,10 +495,12 @@
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeLightbox(); });
     document.getElementById('lbClose').onclick = closeLightbox;
 
-    function openLightbox(e) {
+    function openLightbox(e, mode = 'snapshot') {
       if (!e || (!e.snapshot_path && !e.clip_path)) return;
+      const showVideo = mode === 'video' && !!e.clip_path;
+      const showSnapshot = !showVideo && !!e.snapshot_path;
       const vid = document.getElementById('lbVideo');
-      if (e.clip_path) {
+      if (showVideo) {
         const cname = String(e.clip_path).split(/[/\\]/).pop();
         vid.src = '/api/clips/' + encodeURIComponent(cname);
         vid.hidden = false;
@@ -507,15 +509,17 @@
       } else {
         vid.hidden = true;
         vid.style.display = 'none';
+        try { vid.pause(); } catch {}
         vid.removeAttribute('src');
       }
-      const name = e.snapshot_path ? String(e.snapshot_path).split(/[/\\]/).pop() : '';
+      const name = showSnapshot ? String(e.snapshot_path).split(/[/\\]/).pop() : '';
       const imgWrap = document.querySelector('.lb-imgwrap');
       if (name) {
         imgWrap.style.display = 'inline-block';
         document.getElementById('lbImg').src = '/api/snapshots/' + encodeURIComponent(name);
       } else {
         imgWrap.style.display = 'none';
+        document.getElementById('lbImg').removeAttribute('src');
       }
       const cellLabel = (gridData.event_cells || {})[e.event_id] || null;
       const gridEl = document.getElementById('lbGrid');
@@ -831,13 +835,13 @@
           for (let vi = 0; vi < vals.length; vi++) {
             const td = document.createElement('td');
             td.textContent = String(vals[vi]);
-            if (vi === 2 && e.snapshot_path) { td.style.cursor = 'zoom-in'; td.title = 'Click to enlarge snapshot with grid'; td.onclick = () => openLightbox(e); }
+            if (vi === 2 && e.snapshot_path) { td.style.cursor = 'zoom-in'; td.title = 'Click to enlarge snapshot with grid'; td.onclick = () => openLightbox(e, 'snapshot'); }
             tr.appendChild(td);
           }
           const snapTd = document.createElement('td');
           if (e.snapshot_path) {
             const name = String(e.snapshot_path).split(/[/\\]/).pop();
-            const img = document.createElement('img'); img.className='thumb'; img.src = '/api/snapshots/' + encodeURIComponent(name); img.alt='snapshot'; img.title = 'Click to enlarge'; img.onclick = () => openLightbox(e); snapTd.appendChild(img);
+            const img = document.createElement('img'); img.className='thumb'; img.src = '/api/snapshots/' + encodeURIComponent(name); img.alt='snapshot'; img.title = 'Click to enlarge'; img.onclick = () => openLightbox(e, 'snapshot'); snapTd.appendChild(img);
           } else { snapTd.textContent = '-'; }
           tr.appendChild(snapTd);
           const actionTd = document.createElement('td');
@@ -846,7 +850,7 @@
           const dBtn = document.createElement('button'); dBtn.textContent=t('events.delete'); dBtn.className='danger'; dBtn.style.marginLeft='6px'; dBtn.onclick = async ()=>{ if (!confirm(t('confirm.deleteEvent'))) return; await api('/api/events/' + e.event_id, {method:'DELETE'}); selectedIds.delete(e.event_id); showToast(t('toast.eventDeleted'), 'ok'); refresh(); };
           actionTd.appendChild(cBtn); actionTd.appendChild(rBtn); actionTd.appendChild(dBtn);
           if (e.clip_path) {
-            const vBtn = document.createElement('button'); vBtn.textContent=t('events.clip'); vBtn.className='secondary'; vBtn.style.marginLeft='6px'; vBtn.onclick = () => openLightbox(e);
+            const vBtn = document.createElement('button'); vBtn.textContent=t('events.clip'); vBtn.className='secondary'; vBtn.style.marginLeft='6px'; vBtn.onclick = () => openLightbox(e, 'video');
             actionTd.appendChild(vBtn);
           }
           tr.appendChild(actionTd);
