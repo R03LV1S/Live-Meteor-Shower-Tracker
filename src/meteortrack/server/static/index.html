@@ -7,12 +7,14 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>%F0%9F%8C%A0</text></svg>" />
   <style>
     :root {
-      --bg:#0b1020; --card-bg:#121a33; --border:#263055; --text:#e8eefc; --muted:#aab7da;
-      --btn:#2a5bd7; --btn-text:#ffffff; --btn2:#33406b; --btn2-text:#e8eefc; --danger:#8b2e2e;
-      --input-bg:#0b1020; --input-border:#3a4a7a; --input-text:#e8eefc;
-      --cell-bg:#0b1020; --cell-border:#3a4a7a; --cell-label:#7286b8; --cell-count:#ffffff;
-      --help-text:#cdd8f6; --tip-bg:#121a33; --lightbox-bg:rgba(5,8,18,0.9); --accent:#7aa2ff; --code-bg:#0b1020;
-      --banner-stopped-bg:#141c36; --banner-stopped-fg:#93a2c8;
+      --bg:#090e1c; --bg-glow:radial-gradient(ellipse at 50% 0%, #152145 0%, #090e1c 68%);
+      --card-bg:#111930; --card-elev:#16203d; --border:#243054; --text:#eaf0ff; --muted:#9aa9d1;
+      --btn:#2d62e8; --btn-text:#ffffff; --btn2:#273459; --btn2-text:#e6edff; --danger:#9e3333;
+      --input-bg:#0a1022; --input-border:#32426e; --input-text:#eaf0ff;
+      --cell-bg:#0a1022; --cell-border:#32426e; --cell-label:#7286b8; --cell-count:#ffffff;
+      --help-text:#cdd8f6; --tip-bg:#121a33; --lightbox-bg:rgba(4,7,15,0.92); --accent:#6b9bff; --code-bg:#0a1022;
+      --shadow:0 8px 24px rgba(0,0,0,0.28); --row-hover:rgba(107,155,255,0.07);
+      --banner-stopped-bg:#121a33; --banner-stopped-fg:#9aa9d1;
       --banner-starting-bg:#12315a; --banner-starting-fg:#9fd0ff;
       --banner-streaming-bg:#0d3524; --banner-streaming-fg:#8ff0b4;
       --banner-degraded-bg:#471c1c; --banner-degraded-fg:#ffb9b9;
@@ -20,11 +22,13 @@
       --toast-err-bg:#471c1c; --toast-err-fg:#ffb9b9; --toast-err-border:#7c2e2e;
     }
     [data-theme='light'] {
-      --bg:#eef1f7; --card-bg:#ffffff; --border:#d5dbe8; --text:#17203a; --muted:#5a6785;
-      --btn:#2a5bd7; --btn-text:#ffffff; --btn2:#dfe5f2; --btn2-text:#17203a; --danger:#b3372e;
-      --input-bg:#ffffff; --input-border:#c6cfe0; --input-text:#17203a;
-      --cell-bg:#f4f6fb; --cell-border:#c6cfe0; --cell-label:#6b7896; --cell-count:#17203a;
-      --help-text:#33406b; --tip-bg:#ffffff; --lightbox-bg:rgba(20,26,44,0.55); --accent:#2a5bd7; --code-bg:#e6eaf3;
+      --bg:#eef2f8; --bg-glow:linear-gradient(180deg, #e7edf8 0%, #f3f6fb 100%);
+      --card-bg:#ffffff; --card-elev:#f4f6fb; --border:#d4dce9; --text:#141e36; --muted:#566484;
+      --btn:#2a5bd7; --btn-text:#ffffff; --btn2:#e2e8f4; --btn2-text:#141e36; --danger:#b8382f;
+      --input-bg:#ffffff; --input-border:#c4cee0; --input-text:#141e36;
+      --cell-bg:#f4f6fb; --cell-border:#c4cee0; --cell-label:#6b7896; --cell-count:#141e36;
+      --help-text:#33406b; --tip-bg:#ffffff; --lightbox-bg:rgba(20,26,44,0.58); --accent:#2a5bd7; --code-bg:#e6eaf3;
+      --shadow:0 4px 16px rgba(18,30,60,0.06); --row-hover:rgba(42,91,215,0.05);
       --banner-stopped-bg:#e3e8f4; --banner-stopped-fg:#4a5878;
       --banner-starting-bg:#dcebfd; --banner-starting-fg:#1d4ed8;
       --banner-streaming-bg:#d9f4e3; --banner-streaming-fg:#146c43;
@@ -32,20 +36,27 @@
       --toast-ok-bg:#d9f4e3; --toast-ok-fg:#146c43; --toast-ok-border:#9fd8b8;
       --toast-err-bg:#fbdcdc; --toast-err-fg:#a02b2b; --toast-err-border:#eba9a9;
     }
-    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background:var(--bg); color:var(--text); }
-    header { padding: 16px 20px; background:var(--card-bg); border-bottom:1px solid var(--border); }
-    h1 { margin:0; font-size:20px; }
-    main { padding: 20px; display:grid; grid-template-columns: 1.2fr 1fr; gap:16px; }
-    .card { background:var(--card-bg); border:1px solid var(--border); border-radius:10px; padding:16px; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background:var(--bg-glow); background-color:var(--bg); color:var(--text); min-height:100vh; }
+    header { padding: 14px 24px; background:var(--card-bg); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+    h1 { margin:0; font-size:19px; font-weight:700; letter-spacing:-0.01em; }
+    h2 { margin:0 0 12px; font-size:16px; font-weight:700; letter-spacing:-0.01em; padding-bottom:8px; border-bottom:1px solid var(--border); }
+    main { padding: 16px 24px 32px; max-width: 1400px; margin: 0 auto; display:grid; grid-template-columns: 1.15fr 1fr; gap:18px; }
+    .card { background:var(--card-bg); border:1px solid var(--border); border-radius:12px; padding:18px; box-shadow:var(--shadow); }
     .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0; }
-    button { background:var(--btn); color:var(--btn-text); border:none; padding:8px 12px; border-radius:6px; cursor:pointer; }
+    button { background:var(--btn); color:var(--btn-text); border:none; padding:8px 13px; border-radius:8px; cursor:pointer; font-weight:600; font-size:13px; transition:filter 0.15s ease, transform 0.06s ease; }
+    button:hover:not(:disabled) { filter:brightness(1.09); }
+    button:active:not(:disabled) { transform:translateY(1px); }
     button.secondary { background:var(--btn2); color:var(--btn2-text); }
-    button.danger { background:var(--danger); }
-    input, select { background:var(--input-bg); color:var(--input-text); border:1px solid var(--input-border); border-radius:6px; padding:8px; }
-    .big { font-size:40px; font-weight:700; margin:8px 0; }
+    button.danger { background:var(--danger); color:#fff; }
+    input, select { background:var(--input-bg); color:var(--input-text); border:1px solid var(--input-border); border-radius:8px; padding:8px 10px; font-size:13px; }
+    input:focus, select:focus { outline:2px solid var(--accent); outline-offset:1px; }
+    .big { font-size:42px; font-weight:800; letter-spacing:-0.02em; margin:8px 0; }
     .muted { color:var(--muted); font-size:13px; }
     table { width:100%; border-collapse: collapse; font-size: 13px; }
-    th, td { border-bottom:1px solid var(--border); padding:6px; text-align:start; vertical-align:top; }
+    th { border-bottom:1px solid var(--border); padding:8px 8px; text-align:start; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted); }
+    td { border-bottom:1px solid var(--border); padding:8px 8px; text-align:start; vertical-align:middle; }
+    tbody tr:hover { background:var(--row-hover); }
     #overlayPreview { background: linear-gradient(45deg,#1a2447,#111a33); border-radius:8px; padding:16px; min-height:80px; }
     #overlayText { font-size:48px; font-weight:700; color:#fff; text-shadow: 0 0 8px #4F8CFF, 0 0 18px #4F8CFF; }
     code { background:var(--code-bg); padding:2px 6px; border-radius:4px; }
@@ -83,12 +94,13 @@
     #toast .t { padding:10px 14px; border-radius:8px; font-size:13px; max-width:380px; box-shadow:0 6px 18px rgba(0,0,0,0.45); }
     #toast .t.ok { background:var(--toast-ok-bg); color:var(--toast-ok-fg); border:1px solid var(--toast-ok-border); }
     #toast .t.err { background:var(--toast-err-bg); color:var(--toast-err-fg); border:1px solid var(--toast-err-border); }
-    .tabs button { padding:6px 10px; }
-    .tabs button.active { outline: 2px solid var(--accent); }
-    .nav-tabs { display:flex; gap:8px; padding:10px 20px 0; flex-wrap:wrap; border-bottom:1px solid var(--card-border); background:var(--header-bg); }
-    .nav-tabs button { background:transparent; color:var(--muted); border:1px solid transparent; border-bottom:none; border-radius:8px 8px 0 0; padding:8px 14px; font-weight:600; }
-    .nav-tabs button:hover { color:var(--text); }
-    .nav-tabs button.active { background:var(--bg); color:var(--text); border-color:var(--card-border); margin-bottom:-1px; padding-bottom:9px; }
+    .tabs button { padding:7px 12px; font-weight:600; }
+    .tabs button.active { background:var(--btn); color:#fff; }
+    .nav-wrap { display:flex; justify-content:center; padding:14px 20px 2px; }
+    .nav-tabs { display:inline-flex; gap:6px; padding:5px; border-radius:12px; background:var(--card-bg); border:1px solid var(--border); box-shadow:var(--shadow); flex-wrap:wrap; justify-content:center; }
+    .nav-tabs button { background:transparent; color:var(--muted); border:none; border-radius:8px; padding:9px 20px; font-size:14px; font-weight:700; letter-spacing:0.01em; }
+    .nav-tabs button:hover { color:var(--text); background:var(--card-elev); filter:none; }
+    .nav-tabs button.active { background:var(--btn); color:#ffffff; box-shadow:0 2px 10px rgba(42,91,215,0.35); }
     @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
     @media (max-width: 640px) {
       header { padding: 12px; }
@@ -119,11 +131,13 @@
     <span id="bannerText">Stopped</span>
     <span id="bannerErr" class="err"></span>
   </div>
-  <nav class="nav-tabs" id="mainTabs" role="tablist">
-    <button type="button" role="tab" class="active" data-tab="live">Live</button>
-    <button type="button" role="tab" data-tab="maskmap">Mask &amp; Map</button>
-    <button type="button" role="tab" data-tab="style">Overlay Style</button>
-  </nav>
+  <div class="nav-wrap">
+    <nav class="nav-tabs" id="mainTabs" role="tablist">
+      <button type="button" role="tab" class="active" data-tab="live">🌠 Live</button>
+      <button type="button" role="tab" data-tab="maskmap">🎯 Mask &amp; Map</button>
+      <button type="button" role="tab" data-tab="style">✨ Overlay Style</button>
+    </nav>
+  </div>
   <main>
     <section class="card" id="onboard" data-tab-group="live" style="grid-column: 1 / -1;" hidden>
       <h2 data-i18n="onboard.title">Getting started</h2>
