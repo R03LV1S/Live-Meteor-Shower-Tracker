@@ -85,6 +85,10 @@
     #toast .t.err { background:var(--toast-err-bg); color:var(--toast-err-fg); border:1px solid var(--toast-err-border); }
     .tabs button { padding:6px 10px; }
     .tabs button.active { outline: 2px solid var(--accent); }
+    .nav-tabs { display:flex; gap:8px; padding:10px 20px 0; flex-wrap:wrap; border-bottom:1px solid var(--card-border); background:var(--header-bg); }
+    .nav-tabs button { background:transparent; color:var(--muted); border:1px solid transparent; border-bottom:none; border-radius:8px 8px 0 0; padding:8px 14px; font-weight:600; }
+    .nav-tabs button:hover { color:var(--text); }
+    .nav-tabs button.active { background:var(--bg); color:var(--text); border-color:var(--card-border); margin-bottom:-1px; padding-bottom:9px; }
     @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
     @media (max-width: 640px) {
       header { padding: 12px; }
@@ -115,8 +119,13 @@
     <span id="bannerText">Stopped</span>
     <span id="bannerErr" class="err"></span>
   </div>
+  <nav class="nav-tabs" id="mainTabs" role="tablist">
+    <button type="button" role="tab" class="active" data-tab="live">Live</button>
+    <button type="button" role="tab" data-tab="maskmap">Mask &amp; Map</button>
+    <button type="button" role="tab" data-tab="style">Overlay Style</button>
+  </nav>
   <main>
-    <section class="card" id="onboard" style="grid-column: 1 / -1;" hidden>
+    <section class="card" id="onboard" data-tab-group="live" style="grid-column: 1 / -1;" hidden>
       <h2 data-i18n="onboard.title">Getting started</h2>
       <ol style="margin:8px 0 8px 18px; line-height:1.7;">
         <li data-i18n="onboard.step1">Pick a source type below and enter a file path, stream URL, platform link, or camera name.</li>
@@ -125,7 +134,7 @@
       </ol>
       <div class="row"><button id="onboardDismiss" class="secondary" data-i18n="onboard.dismiss">Don't show this again</button></div>
     </section>
-    <section class="card">
+    <section class="card" data-tab-group="live">
       <h2 data-i18n="counter.title">Counter / Overlay</h2>
       <div class="big" id="countText">Meteor#0</div>
       <div class="row">
@@ -151,7 +160,7 @@
       <div id="overlayPreview"><span id="overlayText">Meteor#0</span></div>
     </section>
 
-    <section class="card">
+    <section class="card" data-tab-group="live">
       <h2 data-i18n="source.title">Source / Control</h2>
       <div class="row tabs">
         <button class="secondary active" data-tab="file" data-i18n="source.tabFile">Video File</button>
@@ -214,7 +223,7 @@
       <p class="muted" id="statusLine">Status: idle</p>
     </section>
 
-    <section class="card" style="grid-column: 1 / -1;">
+    <section class="card" data-tab-group="style" style="grid-column: 1 / -1;">
       <h2 data-i18n="style.title">Overlay style</h2>
       <div class="row" style="margin:4px 0;">
         <label data-i18n="style.schemes">Schemes</label>
@@ -251,7 +260,7 @@
       </div>
     </section>
 
-    <section class="card" style="grid-column: 1 / -1;">
+    <section class="card" data-tab-group="maskmap" style="grid-column: 1 / -1;">
       <h2><span data-i18n="mask.title">Exclusion mask</span> <span class="muted" style="font-size:12px;font-weight:400" data-i18n="mask.subtitle">(paint out trees/roofs/lights that cause false counts — applies live while running)</span></h2>
       <div class="row" style="margin:4px 0;">
         <button id="maskFromSnap" class="secondary" data-i18n="mask.useSnap">Use latest snapshot</button>
@@ -278,7 +287,7 @@
       </div>
     </section>
 
-    <section class="card" style="grid-column: 1 / -1;">
+    <section class="card" data-tab-group="maskmap" style="grid-column: 1 / -1;">
       <h2><span data-i18n="map.title">Detection map</span> <span class="muted" style="font-size:12px;font-weight:400" data-i18n="map.subtitle">(where in the frame each streak was seen — click a cell to filter events)</span></h2>
       <div class="row" style="margin:4px 0;">
         <label><input type="checkbox" id="toggleHighlight" checked /> <span data-i18n="map.highlight">Cell highlighting</span></label>
@@ -289,7 +298,7 @@
       <p class="muted" id="gridInfo">Grid: loading...</p>
     </section>
 
-    <section class="card" style="grid-column: 1 / -1;">
+    <section class="card" data-tab-group="live" style="grid-column: 1 / -1;">
       <h2 data-i18n="events.title">Events / history</h2>
       <div class="row" style="margin:4px 0;">
         <button id="deleteSelectedBtn" class="danger">Delete selected (0)</button>
@@ -408,6 +417,36 @@
         ob.hidden = true;
         try { localStorage.setItem('meteortrack.onboardDismissed', '1'); } catch {}
       };
+    })();
+
+    function switchMainTab(tab) {
+      let dismissed = false;
+      try { dismissed = localStorage.getItem('meteortrack.onboardDismissed') === '1'; } catch {}
+      document.querySelectorAll('#mainTabs button[data-tab]').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      document.querySelectorAll('main > section.card[data-tab-group]').forEach(card => {
+        const match = card.dataset.tabGroup === tab;
+        if (card.id === 'onboard') {
+          card.hidden = !match || dismissed;
+        } else {
+          card.hidden = !match;
+        }
+      });
+      try { localStorage.setItem('meteortrack.activeTab', tab); } catch {}
+    }
+
+    (function initMainTabs() {
+      const tabs = document.querySelectorAll('#mainTabs button[data-tab]');
+      tabs.forEach(btn => {
+        btn.onclick = () => switchMainTab(btn.dataset.tab);
+      });
+      let saved = 'live';
+      try { saved = localStorage.getItem('meteortrack.activeTab') || 'live'; } catch {}
+      if (!document.querySelector('#mainTabs button[data-tab="' + saved + '"]')) saved = 'live';
+      switchMainTab(saved);
     })();
 
     let profilesCache = {};
@@ -845,14 +884,21 @@
           } else { snapTd.textContent = '-'; }
           tr.appendChild(snapTd);
           const actionTd = document.createElement('td');
-          const cBtn = document.createElement('button'); cBtn.textContent=t('events.confirm'); cBtn.className='secondary'; cBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/confirm', {method:'POST'}); refresh(); };
-          const rBtn = document.createElement('button'); rBtn.textContent=t('events.reject'); rBtn.className='danger'; rBtn.style.marginLeft='6px'; rBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/reject', {method:'POST'}); refresh(); };
-          const dBtn = document.createElement('button'); dBtn.textContent=t('events.delete'); dBtn.className='danger'; dBtn.style.marginLeft='6px'; dBtn.onclick = async ()=>{ if (!confirm(t('confirm.deleteEvent'))) return; await api('/api/events/' + e.event_id, {method:'DELETE'}); selectedIds.delete(e.event_id); showToast(t('toast.eventDeleted'), 'ok'); refresh(); };
-          actionTd.appendChild(cBtn); actionTd.appendChild(rBtn); actionTd.appendChild(dBtn);
+          const cMode = (document.getElementById('mode') || {}).value || 'auto_with_undo';
+          if (e.status === 'rejected' || (cMode === 'confirm_required' && e.status !== 'confirmed')) {
+            const cBtn = document.createElement('button'); cBtn.textContent=t('events.confirm'); cBtn.className='secondary'; cBtn.style.marginRight='6px'; cBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/confirm', {method:'POST'}); refresh(); };
+            actionTd.appendChild(cBtn);
+          }
+          if (e.status !== 'rejected') {
+            const rBtn = document.createElement('button'); rBtn.textContent=t('events.reject'); rBtn.className='danger'; rBtn.style.marginRight='6px'; rBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/reject', {method:'POST'}); refresh(); };
+            actionTd.appendChild(rBtn);
+          }
           if (e.clip_path) {
-            const vBtn = document.createElement('button'); vBtn.textContent=t('events.clip'); vBtn.className='secondary'; vBtn.style.marginLeft='6px'; vBtn.onclick = () => openLightbox(e, 'video');
+            const vBtn = document.createElement('button'); vBtn.textContent=t('events.clip'); vBtn.className='secondary'; vBtn.style.marginRight='6px'; vBtn.onclick = () => openLightbox(e, 'video');
             actionTd.appendChild(vBtn);
           }
+          const dBtn = document.createElement('button'); dBtn.textContent=t('events.delete'); dBtn.className='danger'; dBtn.onclick = async ()=>{ if (!confirm(t('confirm.deleteEvent'))) return; await api('/api/events/' + e.event_id, {method:'DELETE'}); selectedIds.delete(e.event_id); showToast(t('toast.eventDeleted'), 'ok'); refresh(); };
+          actionTd.appendChild(dBtn);
           tr.appendChild(actionTd);
           body.appendChild(tr);
       }
