@@ -56,10 +56,7 @@
           <option value="auto_with_undo" data-i18n="counter.modeAuto">Auto (with undo)</option>
           <option value="confirm_required" data-i18n="counter.modeConfirm">Confirm first</option>
         </select>
-        <label data-i18n="counter.label" data-i18n-title="counter.labelTip" title="The text shown before the number. Just type it — the number is added automatically. Spaces and colons are kept exactly.">Label</label>
-        <input id="formatTemplate" value="Meteor#" style="width:200px" />
-        <button id="saveConfig" data-i18n="counter.save">Save</button>
-        <span class="muted" id="labelPreview" style="font-size:12px"></span>
+        <button id="saveConfig" class="secondary" data-i18n="counter.save">Save</button>
       </div>
       <div class="muted" style="font-size:12px"><span data-i18n="counter.counterFile">Counter file:</span> <code>data/meteor_count.txt</code></div>
       <h3 data-i18n="counter.preview">Overlay preview</h3>
@@ -136,6 +133,11 @@
     <section class="card full-span" data-tab-group="style">
       <h2 data-i18n="style.title">Overlay style</h2>
       <div id="stylePreview" class="overlay-preview" style="margin-bottom:12px"><span id="stylePreviewText" class="overlay-preview-text">Meteor#0</span></div>
+      <div class="row">
+        <label data-i18n="counter.label" data-i18n-title="counter.labelTip" title="The text shown before the number. Just type it — the number is added automatically. Spaces and colons are kept exactly.">Label</label>
+        <input id="formatTemplate" value="Meteor#" style="width:220px" />
+        <span class="muted" id="labelPreview" style="font-size:12px"></span>
+      </div>
       <div class="row" style="margin:4px 0;">
         <label data-i18n="style.schemes">Schemes</label>
         <span id="schemeRow" style="display:flex;gap:6px;flex-wrap:wrap;"></span>

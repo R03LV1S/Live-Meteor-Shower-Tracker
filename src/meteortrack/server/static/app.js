@@ -801,9 +801,12 @@ async function loadOverlayStyle() {
   } catch {}
 }
 document.getElementById('saveStyleBtn').onclick = async () => {
-  const r = await api('/api/overlay/style', {method:'PUT', body: JSON.stringify(currentOverlayStyle())});
-  if (r && r.detail) { showToast(String(r.detail), 'err'); return; }
+  const r1 = await api('/api/overlay/style', {method:'PUT', body: JSON.stringify(currentOverlayStyle())});
+  if (r1 && r1.detail) { showToast(String(r1.detail), 'err'); return; }
+  const r2 = await api('/api/counter/config', {method:'PATCH', body: JSON.stringify({format_template: document.getElementById('formatTemplate').value})});
+  if (r2 && r2.detail) { showToast(String(r2.detail), 'err'); return; }
   showToast(t('toast.styleSaved'), 'ok');
+  refresh();
 };
 for (const id of ['ovFont','ovFontCustom','ovColor','ovGlow','ovGlowLevel','ovSize','ovAlign','ovAnimate']) {
   document.getElementById(id).addEventListener('input', applyPreviewStyle);
@@ -1080,6 +1083,11 @@ function updateLabelPreview() {
   const v = document.getElementById('formatTemplate').value;
   const rendered = /\{count\}|#{2,}/.test(v) ? v.replace(/\{count\}|#{2,}/g, '42') : v + '42';
   document.getElementById('labelPreview').textContent = t('label.previewPrefix') + rendered;
+  const spt = document.getElementById('stylePreviewText');
+  if (spt) {
+    const curCount = (document.getElementById('countText').textContent.match(/\d+$/) || ['0'])[0];
+    spt.textContent = /\{count\}|#{2,}/.test(v) ? v.replace(/\{count\}|#{2,}/g, curCount) : v + curCount;
+  }
 }
 const fmtTplInput = document.getElementById('formatTemplate');
 if (fmtTplInput) fmtTplInput.addEventListener('input', updateLabelPreview);
