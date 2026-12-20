@@ -100,7 +100,7 @@ button:disabled { opacity:0.45; cursor:not-allowed; }
 .tabs button.active { background:var(--btn); color:#fff; }
 .nav-wrap { display:flex; justify-content:center; padding:14px 20px 2px; }
 .nav-tabs { display:inline-flex; gap:6px; padding:5px; border-radius:12px; background:var(--card-bg); border:1px solid var(--border); box-shadow:var(--shadow); flex-wrap:wrap; justify-content:center; }
-.nav-tabs button { background:transparent; color:var(--muted); border:none; border-radius:8px; padding:9px 20px; font-size:14px; font-weight:700; letter-spacing:0.01em; }
+.nav-tabs button { background:transparent; color:var(--muted); border:none; border-radius:8px; padding:10px 22px; font-size:13px; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; }
 .nav-tabs button:hover { color:var(--text); background:var(--card-elev); filter:none; }
 .nav-tabs button.active { background:var(--btn); color:#ffffff; box-shadow:0 2px 10px rgba(42,91,215,0.35); }
 @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
