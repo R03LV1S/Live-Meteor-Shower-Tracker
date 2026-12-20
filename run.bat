@@ -15,30 +15,6 @@ if not exist "%LMST_MARKER%" (
   echo done> "%LMST_MARKER%"
 )
 
-rem --- 0.5) Ensure the detection engine (vendor submodule) is present ---
-rem MetLib lives in the vendored MetDetPy git submodule; ZIP downloads and plain
-rem clones without --recurse-submodules leave it empty (worker then fails with
-rem "No module named 'metlib'").
-if not exist "vendor\MetDetPy\MetLib" (
-  echo [setup] Detection engine missing. Downloading it with git...
-  where git >nul 2>nul
-  if errorlevel 1 (
-    echo [error] git is not installed, so the detection engine cannot be downloaded.
-    echo         Install git from https://git-scm.com and run this file again, or re-clone with:
-    echo         git clone --recurse-submodules https://github.com/R03LV1S/live-meteor-shower-tracker.git
-    echo         Note: ZIP downloads from GitHub do NOT include the engine.
-    pause
-    exit /b 1
-  )
-  git submodule update --init --recursive
-  if not exist "vendor\MetDetPy\MetLib" (
-    echo [error] Could not download the detection engine. Check your internet connection,
-    echo         then run: git submodule update --init --recursive
-    pause
-    exit /b 1
-  )
-)
-
 rem --- 1) Ensure uv is installed (official installer, non-interactive) ---
 where uv >nul 2>nul
 if errorlevel 1 (
