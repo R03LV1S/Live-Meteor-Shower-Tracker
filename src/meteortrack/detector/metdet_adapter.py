@@ -29,8 +29,9 @@ LFS_HEADER = b"version https://git-lfs.github.com/spec/v1"
 
 
 def _vendor_root() -> Path:
-    # src/meteortrack/detector/metdet_adapter.py -> repo root is parents[3]
-    return Path(__file__).resolve().parents[3] / "vendor" / "MetDetPy"
+    from meteortrack.bootstrap import resolve_vendor_root
+
+    return resolve_vendor_root()
 
 
 def _ensure_vendor_on_syspath() -> Path:
@@ -708,7 +709,10 @@ def worker_main(
         repo_root = Path(__file__).resolve().parents[3]
         config_path = Path(cfg.config_path)
         if not config_path.is_absolute():
-            if str(config_path).replace("\\", "/").startswith("vendor/"):
+            norm = str(config_path).replace("\\", "/")
+            if norm.startswith("vendor/MetDetPy/"):
+                config_path = (vendor_root / norm[len("vendor/MetDetPy/") :]).resolve()
+            elif norm.startswith("vendor/"):
                 config_path = (repo_root / config_path).resolve()
             else:
                 config_path = (vendor_root / config_path).resolve()

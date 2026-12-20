@@ -177,3 +177,24 @@ def test_ensure_vendor_metdetpy_network_failure_returns_false(tmp_path, monkeypa
     monkeypatch.setattr(bs.urllib.request, "urlopen", fail_urlopen)
     assert bs.ensure_vendor_metdetpy(tmp_path) is False
     assert not list((tmp_path / "vendor" / "MetDetPy").rglob("*.tmp"))
+
+
+def test_resolve_vendor_root_falls_back_to_cache_for_packaged_install(
+    tmp_path, monkeypatch
+) -> None:
+    fake_site_pkg = tmp_path / "site-packages" / "meteortrack" / "bootstrap.py"
+    fake_site_pkg.parent.mkdir(parents=True)
+    fake_site_pkg.write_text("# stub\n", encoding="utf-8")
+    monkeypatch.delenv("METEORTRACK_VENDOR_DIR", raising=False)
+    monkeypatch.setattr(bs, "__file__", str(fake_site_pkg))
+    monkeypatch.setattr(bs.platform, "system", lambda: "Linux")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg-cache"))
+
+    resolved = bs.resolve_vendor_root()
+    assert resolved == tmp_path / "xdg-cache" / "live-meteor-shower-tracker" / "vendor" / "MetDetPy"
+
+
+def test_resolve_vendor_root_respects_env_override(tmp_path, monkeypatch) -> None:
+    custom = tmp_path / "custom-metdetpy"
+    monkeypatch.setenv("METEORTRACK_VENDOR_DIR", str(custom))
+    assert bs.resolve_vendor_root() == custom.resolve()

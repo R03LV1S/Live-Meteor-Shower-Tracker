@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import platform
 import shutil
 import subprocess
@@ -71,16 +72,51 @@ def _extract_metdetpy_zip(zip_path: Path, vendor_dir: Path) -> None:
                 shutil.copyfileobj(src, dst)
 
 
+def _default_cache_vendor_root() -> Path:
+    sysname = platform.system().lower()
+    if sysname == "windows":
+        base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        return base / "LiveMeteorShowerTracker" / "vendor" / "MetDetPy"
+    if sysname == "darwin":
+        return (
+            Path.home()
+            / "Library"
+            / "Caches"
+            / "live-meteor-shower-tracker"
+            / "vendor"
+            / "MetDetPy"
+        )
+    base = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
+    return base / "live-meteor-shower-tracker" / "vendor" / "MetDetPy"
+
+
+def resolve_vendor_root(repo_root: Path | None = None) -> Path:
+    """Return vendor/MetDetPy for either a source checkout or a packaged wheel install."""
+    if repo_root is not None:
+        return repo_root / "vendor" / "MetDetPy"
+    env_override = os.environ.get("METEORTRACK_VENDOR_DIR")
+    if env_override:
+        return Path(env_override).expanduser().resolve()
+    source_root = Path(__file__).resolve().parents[2]
+    if (source_root / "pyproject.toml").is_file() or (source_root / "vendor").is_dir():
+        return source_root / "vendor" / "MetDetPy"
+    return _default_cache_vendor_root()
+
+
 def ensure_vendor_metdetpy(repo_root: Path | None = None) -> bool:
-    """Ensure vendor/MetDetPy and its ONNX weights are present (supports GitHub ZIP downloads)."""
-    root = repo_root or Path(__file__).resolve().parents[2]
-    vendor_dir = root / "vendor" / "MetDetPy"
+    """Ensure vendor/MetDetPy and its ONNX weights are present (supports ZIP and wheel installs)."""
+    git_root = repo_root if repo_root is not None else Path(__file__).resolve().parents[2]
+    vendor_dir = resolve_vendor_root(repo_root)
     if _vendor_ready(vendor_dir):
         return True
 
-    if (root / ".git").exists() and shutil.which("git"):
+    if (
+        (git_root / ".git").exists()
+        and vendor_dir == git_root / "vendor" / "MetDetPy"
+        and shutil.which("git")
+    ):
         print("[setup]  initializing vendor/MetDetPy submodule...")
-        subprocess.call(["git", "-C", str(root), "submodule", "update", "--init", "--recursive"])
+        subprocess.call(["git", "-C", str(git_root), "submodule", "update", "--init", "--recursive"])
         if _vendor_ready(vendor_dir):
             return True
 
