@@ -76,19 +76,18 @@
       </div>
       <div class="row" id="cookiesRow" hidden>
         <label data-i18n="source.cookies" data-i18n-title="source.cookiesTip" title="Fixes YouTube 'Sign in to confirm you're not a bot' errors. Uses your logged-in browser session; cookie values are never logged or saved.">Browser cookies</label>
-        <input id="cookiesBrowser" list="browserList" data-i18n-placeholder="source.cookiesPlaceholder" placeholder="chrome / edge / firefox / brave / ..." style="width:230px" autocomplete="off" />
-        <datalist id="browserList">
-          <option value="chrome"></option>
-          <option value="edge"></option>
-          <option value="firefox"></option>
-          <option value="brave"></option>
-          <option value="chromium"></option>
-          <option value="opera"></option>
-          <option value="opera_gx"></option>
-          <option value="vivaldi"></option>
-          <option value="safari"></option>
-          <option value="whales"></option>
-        </datalist>
+        <select id="cookiesBrowser" style="min-width:170px">
+          <option value="">None (disabled)</option>
+          <option value="chrome">Chrome</option>
+          <option value="edge">Edge</option>
+          <option value="firefox">Firefox</option>
+          <option value="brave">Brave</option>
+          <option value="chromium">Chromium</option>
+          <option value="opera">Opera</option>
+          <option value="opera_gx">Opera GX</option>
+          <option value="vivaldi">Vivaldi</option>
+          <option value="safari">Safari</option>
+        </select>
         <span class="muted" style="font-size:11px" data-i18n="source.cookiesHint">(optional — for YouTube/TikTok "not a bot" blocks)</span>
       </div>
       <div class="row">
