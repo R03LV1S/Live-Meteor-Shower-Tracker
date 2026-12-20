@@ -450,9 +450,7 @@ def _save_snapshot_png(
                     cv2.LINE_AA,
                 )
 
-            cv2.line(img, p1, p2, (0, 255, 255), 2, cv2.LINE_AA)
-            cv2.circle(img, p1, 3, (0, 165, 255), -1)
-            cv2.circle(img, p2, 3, (0, 165, 255), -1)
+            cv2.rectangle(img, p1, p2, (0, 255, 255), 2)
     except Exception:
         pass  # drawing must never break snapshot export
     ok = cv2.imwrite(str(out_path), img)
@@ -543,6 +541,35 @@ def _decode_jpeg_window(
                 )
             sel.append((fi, img))
     return sel
+
+
+def _frames_for_snapshot(
+    ring: deque[tuple[int, np.ndarray]],
+    clip_ring: deque[tuple[int, bytes]],
+    fullres_ring: deque[tuple[int, bytes]],
+    sf: int | None,
+    ef: int | None,
+) -> list[np.ndarray]:
+    frames = [
+        f
+        for (fi, f) in list(ring)
+        if (sf is None or fi >= sf) and (ef is None or fi <= ef)
+    ]
+    if frames:
+        return frames
+    lo = sf if sf is not None else 0
+    hi = ef if ef is not None else lo
+    if clip_ring:
+        decoded = [img for _, img in _decode_jpeg_window(clip_ring, lo, hi)]
+        if decoded:
+            return decoded
+    if fullres_ring:
+        decoded = [img for _, img in _decode_jpeg_window(fullres_ring, lo, hi, max_height=720)]
+        if decoded:
+            return decoded
+    if ring:
+        return [ring[-1][1]]
+    return []
 
 
 def _save_clip_mp4(
@@ -949,11 +976,12 @@ def worker_main(
             if video_loader.stopped or x is None:
                 break
 
-            # Keep a ring copy even if frame_sink wasn't called by loader.
-            try:
-                ring.append((int(i), x.copy()))
-            except Exception:
-                pass
+            # Keep a ring copy only if frame_sink wasn't called by loader.
+            if not ring or ring[-1][0] < int(i):
+                try:
+                    ring.append((int(i), x.copy()))
+                except Exception:
+                    pass
 
             # Hot-swap exclusion mask if the user saved/deleted it mid-stream.
             changed, new_mask = mask_watcher.poll()
@@ -987,13 +1015,9 @@ def worker_main(
                     # Snapshot stacking for record range
                     sf = getattr(rec, "start_frame", None)
                     ef = getattr(rec, "end_frame", None)
-                    frames_for_snap = [
-                        f
-                        for (fi, f) in list(ring)
-                        if (sf is None or fi >= sf) and (ef is None or fi <= ef)
-                    ]
-                    if not frames_for_snap and ring:
-                        frames_for_snap = [ring[-1][1]]
+                    frames_for_snap = _frames_for_snapshot(
+                        ring, clip_ring, fullres_ring, sf, ef
+                    )
                     snap_name = _snapshot_name_for(ev)
                     snap_path = _save_snapshot_png(
                         frames_for_snap,
@@ -1057,13 +1081,9 @@ def worker_main(
                 )
                 sf = getattr(rec, "start_frame", None)
                 ef = getattr(rec, "end_frame", None)
-                frames_for_snap = [
-                    f
-                    for (fi, f) in list(ring)
-                    if (sf is None or fi >= sf) and (ef is None or fi <= ef)
-                ]
-                if not frames_for_snap and ring:
-                    frames_for_snap = [ring[-1][1]]
+                frames_for_snap = _frames_for_snapshot(
+                    ring, clip_ring, fullres_ring, sf, ef
+                )
                 snap_name = _snapshot_name_for(ev)
                 snap_path = _save_snapshot_png(
                     frames_for_snap,
