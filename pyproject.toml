@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Real-time meteor streak tracker built on MetDetPy with a local web dashboard and OBS overlay."
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
-license = { text = "MPL-2.0" }
+license = "PolyForm-Noncommercial-1.0.0"
 authors = [{ name = "Live Meteor Shower Tracker contributors" }]
 dependencies = [
   "numpy>=2.0.0,<2.3.0",
