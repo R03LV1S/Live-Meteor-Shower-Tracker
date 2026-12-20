@@ -79,3 +79,101 @@ def test_serve_missing_host_value_exits_cleanly() -> None:
     with pytest.raises(SystemExit) as ei:
         bs.main(["--serve", "--host"])
     assert ei.value.code == 2
+
+
+def test_ensure_vendor_metdetpy_already_ready(tmp_path, monkeypatch) -> None:
+    vendor = tmp_path / "vendor" / "MetDetPy"
+    (vendor / "MetLib").mkdir(parents=True)
+    (vendor / "MetLib" / "__init__.py").write_text("# ok\n", encoding="utf-8")
+    for rel in bs.METDETPY_WEIGHTS:
+        wp = vendor / rel
+        wp.parent.mkdir(parents=True, exist_ok=True)
+        wp.write_bytes(b"ONNX_BINARY_DATA")
+
+    monkeypatch.setattr(
+        bs.urllib.request,
+        "urlopen",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("unexpected network call")),
+    )
+    assert bs.ensure_vendor_metdetpy(tmp_path) is True
+
+
+def test_ensure_vendor_metdetpy_downloads_zip_and_lfs_weights(tmp_path, monkeypatch) -> None:
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    prefix = f"{bs.METDETPY_REPO}-{bs.METDETPY_COMMIT}"
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr(f"{prefix}/MetLib/__init__.py", "VERSION = 'test'\n")
+        for rel in bs.METDETPY_WEIGHTS:
+            zf.writestr(f"{prefix}/{rel}", bs.LFS_HEADER + b"\noid sha256:0000\nsize 123\n")
+    zip_bytes = buf.getvalue()
+
+    class FakeResp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            self.close()
+
+    requested_urls: list[str] = []
+
+    def fake_urlopen(req, timeout=120.0):
+        url = req.full_url if hasattr(req, "full_url") else str(req)
+        requested_urls.append(url)
+        if url.endswith(".zip"):
+            return FakeResp(zip_bytes)
+        return FakeResp(b"REAL_ONNX_WEIGHT_BYTES_" + url.rsplit("/", 1)[-1].encode("ascii"))
+
+    monkeypatch.setattr(bs.urllib.request, "urlopen", fake_urlopen)
+
+    assert bs.ensure_vendor_metdetpy(tmp_path) is True
+    vendor = tmp_path / "vendor" / "MetDetPy"
+    assert (vendor / "MetLib" / "__init__.py").is_file()
+    for rel in bs.METDETPY_WEIGHTS:
+        data = (vendor / rel).read_bytes()
+        assert data.startswith(b"REAL_ONNX_WEIGHT_BYTES_")
+        assert not data.startswith(bs.LFS_HEADER)
+    assert len(requested_urls) == 1 + len(bs.METDETPY_WEIGHTS)
+
+
+def test_ensure_vendor_metdetpy_replaces_lfs_pointers_only(tmp_path, monkeypatch) -> None:
+    import io
+
+    vendor = tmp_path / "vendor" / "MetDetPy"
+    (vendor / "MetLib").mkdir(parents=True)
+    (vendor / "MetLib" / "__init__.py").write_text("# ok\n", encoding="utf-8")
+    for rel in bs.METDETPY_WEIGHTS:
+        wp = vendor / rel
+        wp.parent.mkdir(parents=True, exist_ok=True)
+        wp.write_bytes(bs.LFS_HEADER + b"\noid sha256:0000\n")
+
+    class FakeResp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            self.close()
+
+    requested_urls: list[str] = []
+
+    def fake_urlopen(req, timeout=120.0):
+        url = req.full_url if hasattr(req, "full_url") else str(req)
+        requested_urls.append(url)
+        return FakeResp(b"REAL_ONNX_DATA")
+
+    monkeypatch.setattr(bs.urllib.request, "urlopen", fake_urlopen)
+
+    assert bs.ensure_vendor_metdetpy(tmp_path) is True
+    assert len(requested_urls) == len(bs.METDETPY_WEIGHTS)
+    assert not any(u.endswith(".zip") for u in requested_urls)
+
+
+def test_ensure_vendor_metdetpy_network_failure_returns_false(tmp_path, monkeypatch) -> None:
+    def fail_urlopen(*a, **k):
+        raise OSError("offline")
+
+    monkeypatch.setattr(bs.urllib.request, "urlopen", fail_urlopen)
+    assert bs.ensure_vendor_metdetpy(tmp_path) is False
+    assert not list((tmp_path / "vendor" / "MetDetPy").rglob("*.tmp"))

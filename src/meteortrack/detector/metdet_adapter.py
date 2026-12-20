@@ -676,7 +676,10 @@ def worker_main(
         from MetLib.metlog import get_default_logger, set_default_logger
         from MetLib.metstruct import MainDetectCfg
     except Exception as e:
-        _qput({"type": "error", "error": f"Failed to import MetDetPy: {e}"})
+        hint = ""
+        if not (_vendor_root() / "MetLib").is_dir():
+            hint = " (vendor/MetDetPy is missing; run run.bat/run.sh or git submodule update --init --recursive)"
+        _qput({"type": "error", "error": f"Failed to import MetDetPy: {e}{hint}"})
         return
 
     try:

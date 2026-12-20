@@ -51,7 +51,11 @@ async def _serve(args: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from meteortrack.bootstrap import ensure_vendor_metdetpy
+
     args = build_parser().parse_args(argv)
+    if not ensure_vendor_metdetpy():
+        return 1
     asyncio.run(_serve(args))
     return 0
 

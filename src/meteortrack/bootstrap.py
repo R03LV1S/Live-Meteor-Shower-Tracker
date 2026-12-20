@@ -3,9 +3,131 @@ from __future__ import annotations
 import platform
 import shutil
 import subprocess
+import tempfile
 import threading
+import urllib.request
 import webbrowser
+import zipfile
 from dataclasses import dataclass
+from pathlib import Path
+
+METDETPY_OWNER = "LilacMeteorObservatory"
+METDETPY_REPO = "MetDetPy"
+METDETPY_COMMIT = "a757ee45882b11a148a56f990e289fcaee2603e2"
+METDETPY_WEIGHTS = (
+    "weights/mobilenet_v3_large_v2_alpha_fp16.onnx",
+    "weights/yolov5s_v2.onnx",
+    "weights/yolov5s_v2_fp16.onnx",
+)
+LFS_HEADER = b"version https://git-lfs.github.com/spec/v1"
+
+
+def _is_lfs_pointer(path: Path) -> bool:
+    try:
+        with path.open("rb") as f:
+            return f.read(len(LFS_HEADER)) == LFS_HEADER
+    except OSError:
+        return False
+
+
+def _vendor_ready(vendor_dir: Path) -> bool:
+    if not (vendor_dir / "MetLib" / "__init__.py").is_file():
+        return False
+    for rel in METDETPY_WEIGHTS:
+        wp = vendor_dir / rel
+        if not wp.is_file() or _is_lfs_pointer(wp):
+            return False
+    return True
+
+
+def _download_to_file(url: str, dest: Path, *, timeout: float = 120.0) -> None:
+    req = urllib.request.Request(url, headers={"User-Agent": "live-meteor-shower-tracker"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp, dest.open("wb") as out:
+        shutil.copyfileobj(resp, out, length=1024 * 256)
+
+
+def _extract_metdetpy_zip(zip_path: Path, vendor_dir: Path) -> None:
+    vendor_dir.mkdir(parents=True, exist_ok=True)
+    vendor_resolved = vendor_dir.resolve()
+    prefix = f"{METDETPY_REPO}-{METDETPY_COMMIT}/"
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            name = info.filename
+            if name.startswith(prefix):
+                rel = name[len(prefix) :]
+            elif "/" in name:
+                rel = name.split("/", 1)[1]
+            else:
+                rel = name
+            if not rel:
+                continue
+            target = (vendor_resolved / rel).resolve()
+            if not target.is_relative_to(vendor_resolved):
+                raise RuntimeError(f"Refusing unsafe zip entry outside vendor dir: {name}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(info, "r") as src, target.open("wb") as dst:
+                shutil.copyfileobj(src, dst)
+
+
+def ensure_vendor_metdetpy(repo_root: Path | None = None) -> bool:
+    """Ensure vendor/MetDetPy and its ONNX weights are present (supports GitHub ZIP downloads)."""
+    root = repo_root or Path(__file__).resolve().parents[2]
+    vendor_dir = root / "vendor" / "MetDetPy"
+    if _vendor_ready(vendor_dir):
+        return True
+
+    if (root / ".git").exists() and shutil.which("git"):
+        print("[setup]  initializing vendor/MetDetPy submodule...")
+        subprocess.call(["git", "-C", str(root), "submodule", "update", "--init", "--recursive"])
+        if _vendor_ready(vendor_dir):
+            return True
+
+    try:
+        if not (vendor_dir / "MetLib" / "__init__.py").is_file():
+            zip_url = (
+                f"https://github.com/{METDETPY_OWNER}/{METDETPY_REPO}"
+                f"/archive/{METDETPY_COMMIT}.zip"
+            )
+            print("[setup]  vendor/MetDetPy missing (ZIP download?); downloading MetDetPy...")
+            with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tf:
+                tmp_zip = Path(tf.name)
+            try:
+                _download_to_file(zip_url, tmp_zip)
+                _extract_metdetpy_zip(tmp_zip, vendor_dir)
+            finally:
+                tmp_zip.unlink(missing_ok=True)
+
+        for rel in METDETPY_WEIGHTS:
+            target = vendor_dir / rel
+            if target.is_file() and not _is_lfs_pointer(target):
+                continue
+            weight_url = (
+                f"https://media.githubusercontent.com/media/{METDETPY_OWNER}/{METDETPY_REPO}"
+                f"/{METDETPY_COMMIT}/{rel}"
+            )
+            print(f"[setup]  downloading {rel}...")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp_weight = target.with_suffix(target.suffix + ".tmp")
+            try:
+                _download_to_file(weight_url, tmp_weight)
+                if not tmp_weight.is_file() or tmp_weight.stat().st_size == 0:
+                    raise RuntimeError(f"Downloaded empty weight file: {rel}")
+                if _is_lfs_pointer(tmp_weight):
+                    raise RuntimeError(f"Downloaded Git LFS pointer instead of weight binary: {rel}")
+                tmp_weight.replace(target)
+            finally:
+                tmp_weight.unlink(missing_ok=True)
+    except Exception as exc:
+        print(f"[error]  failed to fetch vendor/MetDetPy: {exc}")
+        print(
+            "         Ensure internet access and try again, or clone with: "
+            "git clone --recurse-submodules <repo-url>"
+        )
+        return False
+
+    return _vendor_ready(vendor_dir)
 
 
 @dataclass
@@ -78,6 +200,8 @@ def serve(
     if rc != 0:
         print("[error]  dependency install failed; see messages above.")
         return rc
+    if not ensure_vendor_metdetpy():
+        return 1
     ensure_ffmpeg()
     url = f"http://{host}:{port}"
     if open_browser:
