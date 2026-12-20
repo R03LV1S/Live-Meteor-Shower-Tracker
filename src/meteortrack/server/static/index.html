@@ -37,6 +37,7 @@
       --toast-err-bg:#fbdcdc; --toast-err-fg:#a02b2b; --toast-err-border:#eba9a9;
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background:var(--bg-glow); background-color:var(--bg); color:var(--text); min-height:100vh; }
     header { padding: 14px 24px; background:var(--card-bg); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
     h1 { margin:0; font-size:19px; font-weight:700; letter-spacing:-0.01em; }
@@ -57,8 +58,17 @@
     th { border-bottom:1px solid var(--border); padding:8px 8px; text-align:start; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted); }
     td { border-bottom:1px solid var(--border); padding:8px 8px; text-align:start; vertical-align:middle; }
     tbody tr:hover { background:var(--row-hover); }
-    #overlayPreview { background: linear-gradient(45deg,#1a2447,#111a33); border-radius:8px; padding:16px; min-height:80px; }
-    #overlayText { font-size:48px; font-weight:700; color:#fff; text-shadow: 0 0 8px #4F8CFF, 0 0 18px #4F8CFF; }
+    #overlayPreview, .overlay-preview { background: linear-gradient(45deg,#1a2447,#111a33); border-radius:10px; padding:16px; min-height:80px; display:flex; align-items:center; border:1px solid var(--border); }
+    #overlayText, .overlay-preview-text { font-size:48px; font-weight:700; color:#fff; text-shadow: 0 0 8px #4F8CFF, 0 0 18px #4F8CFF; }
+    .full-span { grid-column: 1 / -1; }
+    .sub-muted { font-size:12px; font-weight:400; color:var(--muted); }
+    .adv-box { margin-top:10px; border:1px solid var(--border); border-radius:10px; padding:10px 14px; background:var(--card-elev); }
+    .adv-box summary { cursor:pointer; font-weight:600; font-size:13px; color:var(--muted); user-select:none; }
+    .adv-box[open] summary { margin-bottom:10px; color:var(--text); }
+    .status-badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; text-transform:capitalize; }
+    .status-badge.detected { background:rgba(107,155,255,0.16); color:var(--accent); }
+    .status-badge.confirmed { background:var(--banner-streaming-bg); color:var(--banner-streaming-fg); }
+    .status-badge.rejected { background:var(--banner-degraded-bg); color:var(--banner-degraded-fg); }
     code { background:var(--code-bg); padding:2px 6px; border-radius:4px; }
     img.thumb { max-width: 120px; max-height: 68px; border-radius:4px; border:1px solid var(--btn2); }
     #gridMap { display:grid; gap:4px; margin-top:8px; }
@@ -165,13 +175,13 @@
           <option value="confirm_required" data-i18n="counter.modeConfirm">Confirm first</option>
         </select>
         <label data-i18n="counter.label" data-i18n-title="counter.labelTip" title="The text shown before the number. Just type it — the number is added automatically. Spaces and colons are kept exactly.">Label</label>
-        <input id="formatTemplate" value="Meteor#{count}" style="width:280px" oninput="updateLabelPreview()" />
-        <button id="saveConfig" class="secondary" data-i18n="counter.save">Save</button>
+        <input id="formatTemplate" value="Meteor#{count}" style="width:240px" />
+        <button id="saveConfig" data-i18n="counter.save">Save</button>
         <span class="muted" id="labelPreview" style="font-size:12px"></span>
       </div>
-      <div class="muted"><span data-i18n="counter.counterFile">Counter file:</span> <code>data/meteor_count.txt</code></div>
+      <div class="muted" style="font-size:12px"><span data-i18n="counter.counterFile">Counter file:</span> <code>data/meteor_count.txt</code></div>
       <h3 data-i18n="counter.preview">Overlay preview</h3>
-      <div id="overlayPreview"><span id="overlayText">Meteor#0</span></div>
+      <div id="overlayPreview" class="overlay-preview"><span id="overlayText" class="overlay-preview-text">Meteor#0</span></div>
     </section>
 
     <section class="card" data-tab-group="live">
@@ -185,26 +195,7 @@
       <div class="row">
         <input id="source" data-i18n-placeholder="source.placeholder" placeholder="File path / URL / device name" style="flex:1; min-width:260px" />
       </div>
-      <div class="row">
-        <label data-i18n="source.provider">Provider</label>
-        <select id="provider">
-          <option value="default">default</option>
-          <option value="cpu">cpu</option>
-          <option value="dml:0">dml:0</option>
-          <option value="cuda:0">cuda:0</option>
-          <option value="coreml">coreml</option>
-        </select>
-        <label data-i18n="source.confidence">Confidence</label>
-        <input id="confidence" type="number" min="0" max="1" step="0.05" value="0.5" style="width:90px" />
-        <label><input type="checkbox" id="motionGuard" checked /> <span data-i18n="source.motionGuard">Motion guard</span> <span class="help" data-i18n-tip="source.motionGuardTip" data-tip="Suppresses false 'meteors' while the CAMERA itself moves (pan/tilt/zoom/shake make every star look like a streak). Real meteors are still counted. Leave ON for handheld or PTZ cameras.">?</span></label>
-        <label data-i18n="source.clipQuality">Clip quality</label>
-        <select id="clipQuality" data-i18n-title="source.clipQualityTip" title="Low = working-resolution clips (cheap, for verifying counts). 2K / 4K = source-resolution frames capped at 1440p/2160p (never upscaled) for sharp highlight edits. Detection speed is unaffected.">
-          <option value="low" selected data-i18n="source.clipLow">Low (counting)</option>
-          <option value="2k">2K</option>
-          <option value="4k">4K</option>
-        </select>
-      </div>
-      <div class="row">
+      <div class="row" id="cookiesRow" hidden>
         <label data-i18n="source.cookies" data-i18n-title="source.cookiesTip" title="Fixes YouTube 'Sign in to confirm you're not a bot' errors. Uses your logged-in browser session; cookie values are never logged or saved.">Browser cookies</label>
         <input id="cookiesBrowser" list="browserList" data-i18n-placeholder="source.cookiesPlaceholder" placeholder="chrome / edge / firefox / brave / ..." style="width:230px" autocomplete="off" />
         <datalist id="browserList">
@@ -222,23 +213,47 @@
         <span class="muted" style="font-size:11px" data-i18n="source.cookiesHint">(optional — for YouTube/TikTok "not a bot" blocks)</span>
       </div>
       <div class="row">
+        <label data-i18n="source.clipQuality">Clip quality</label>
+        <select id="clipQuality" data-i18n-title="source.clipQualityTip" title="Low = working-resolution clips (cheap, for verifying counts). 2K / 4K = source-resolution frames capped at 1440p/2160p (never upscaled) for sharp highlight edits. Detection speed is unaffected.">
+          <option value="low" selected data-i18n="source.clipLow">Low (counting)</option>
+          <option value="2k">2K (1440p)</option>
+          <option value="4k">4K (2160p)</option>
+        </select>
         <button id="startBtn" data-i18n="source.start">Start</button>
         <button id="stopBtn" class="danger" data-i18n="source.stop">Stop</button>
       </div>
-      <div class="row">
-        <input id="profileName" data-i18n-placeholder="source.profileName" placeholder="profile name" style="width:150px" />
-        <select id="profileSelect" style="min-width:150px"></select>
-        <button id="saveProfileBtn" class="secondary" data-i18n="source.save">Save</button>
-        <button id="loadProfileBtn" class="secondary" data-i18n="source.load">Load</button>
-        <button id="deleteProfileBtn" class="danger" data-i18n="source.delete">Delete</button>
-        <span id="profilePreview" class="muted" style="font-size:12px"></span>
-      </div>
-      <p class="muted" id="health">Health: loading...</p>
-      <p class="muted" id="statusLine">Status: idle</p>
+      <details class="adv-box">
+        <summary>Advanced settings &amp; saved profiles</summary>
+        <div class="row">
+          <label data-i18n="source.provider">Provider</label>
+          <select id="provider">
+            <option value="default">Auto (recommended)</option>
+            <option value="cpu">CPU only</option>
+            <option value="dml:0">GPU — DirectML (Windows)</option>
+            <option value="cuda:0">GPU — NVIDIA CUDA</option>
+            <option value="coreml">GPU — Apple CoreML</option>
+          </select>
+          <label data-i18n="source.confidence">Confidence</label>
+          <input id="confidenceSlider" type="range" min="0.1" max="0.95" step="0.05" value="0.5" style="width:110px" />
+          <input id="confidence" type="number" min="0" max="1" step="0.05" value="0.5" style="width:74px" />
+          <label><input type="checkbox" id="motionGuard" checked /> <span data-i18n="source.motionGuard">Motion guard</span> <span class="help" data-i18n-tip="source.motionGuardTip" data-tip="Suppresses false 'meteors' while the CAMERA itself moves (pan/tilt/zoom/shake make every star look like a streak). Real meteors are still counted. Leave ON for handheld or PTZ cameras.">?</span></label>
+        </div>
+        <div class="row">
+          <input id="profileName" data-i18n-placeholder="source.profileName" placeholder="profile name" style="width:150px" />
+          <select id="profileSelect" style="min-width:150px"></select>
+          <button id="saveProfileBtn" class="secondary" data-i18n="source.save">Save</button>
+          <button id="loadProfileBtn" class="secondary" data-i18n="source.load">Load</button>
+          <button id="deleteProfileBtn" class="danger" data-i18n="source.delete">Delete</button>
+          <span id="profilePreview" class="muted" style="font-size:12px"></span>
+        </div>
+      </details>
+      <p class="muted" id="health" style="font-size:12px;margin:10px 0 4px">Health: loading...</p>
+      <p class="muted" id="statusLine" style="font-size:12px;margin:0">Status: idle</p>
     </section>
 
-    <section class="card" data-tab-group="style" style="grid-column: 1 / -1;">
+    <section class="card full-span" data-tab-group="style">
       <h2 data-i18n="style.title">Overlay style</h2>
+      <div id="stylePreview" class="overlay-preview" style="margin-bottom:12px"><span id="stylePreviewText" class="overlay-preview-text">Meteor#0</span></div>
       <div class="row" style="margin:4px 0;">
         <label data-i18n="style.schemes">Schemes</label>
         <span id="schemeRow" style="display:flex;gap:6px;flex-wrap:wrap;"></span>
@@ -253,29 +268,29 @@
         <input type="color" id="ovGlow" value="#4f8cff" style="width:44px;height:34px;padding:2px" />
         <label data-i18n="style.effect" title="Glow effect strength">Effect</label>
         <select id="ovGlowLevel">
-          <option value="off">off</option>
-          <option value="small">small</option>
-          <option value="medium" selected>medium</option>
-          <option value="heavy">heavy</option>
+          <option value="off">Off</option>
+          <option value="small">Subtle</option>
+          <option value="medium" selected>Medium</option>
+          <option value="heavy">Strong</option>
         </select>
         <label data-i18n="style.size">Size</label>
         <input id="ovSize" type="number" min="8" max="400" value="48" style="width:80px" />
         <label data-i18n="style.align">Align</label>
         <select id="ovAlign">
-          <option value="left">left</option>
-          <option value="center">center</option>
-          <option value="right">right</option>
+          <option value="left">Left</option>
+          <option value="center">Center</option>
+          <option value="right">Right</option>
         </select>
         <label><input type="checkbox" id="ovAnimate" checked /> <span data-i18n="style.animate">Animate</span></label>
-        <button id="saveStyleBtn" class="secondary" data-i18n="style.save">Save style</button>
+        <button id="saveStyleBtn" data-i18n="style.save">Save style</button>
       </div>
       <div class="muted" style="font-size:12px">
         <span data-i18n="style.hint">Color boxes open your system color wheel on click. Saving updates the OBS overlay live (no restart). URL params still override:</span> <code>?color=&amp;glow=&amp;glow_level=&amp;font=&amp;size=&amp;align=</code>
       </div>
     </section>
 
-    <section class="card" data-tab-group="maskmap" style="grid-column: 1 / -1;">
-      <h2><span data-i18n="mask.title">Exclusion mask</span> <span class="muted" style="font-size:12px;font-weight:400" data-i18n="mask.subtitle">(paint out trees/roofs/lights that cause false counts — applies live while running)</span></h2>
+    <section class="card full-span" data-tab-group="maskmap">
+      <h2><span data-i18n="mask.title">Exclusion mask</span> <span class="sub-muted" data-i18n="mask.subtitle">(paint out trees/roofs/lights that cause false counts — applies live while running)</span></h2>
       <div class="row" style="margin:4px 0;">
         <button id="maskFromSnap" class="secondary" data-i18n="mask.useSnap">Use latest snapshot</button>
         <label data-i18n="mask.orOpen">or open image</label>
@@ -286,11 +301,11 @@
         <button id="maskEraseBtn" class="secondary" data-i18n="mask.erase">Erase</button>
         <button id="maskUndoBtn" class="secondary" data-i18n="mask.undo">Undo</button>
         <button id="maskClearBtn" class="secondary" data-i18n="mask.clear">Clear</button>
-        <button id="maskSaveBtn" class="secondary" data-i18n="mask.save">Save mask</button>
+        <button id="maskSaveBtn" data-i18n="mask.save">Save mask</button>
         <button id="maskDeleteBtn" class="danger" data-i18n="mask.delete">Delete mask</button>
         <span id="maskStatus" class="muted"></span>
       </div>
-      <div id="maskCanvasWrap" style="position:relative; display:inline-block; max-width:100%; border:1px solid #3a4a7a; border-radius:8px; overflow:hidden;">
+      <div id="maskCanvasWrap" style="position:relative; display:inline-block; max-width:100%; border:1px solid var(--border); border-radius:8px; overflow:hidden;">
         <canvas id="maskBg" style="display:block; max-width:100%;"></canvas>
         <canvas id="maskPaint" style="position:absolute; left:0; top:0; cursor:crosshair; touch-action:none;"></canvas>
         <canvas id="maskCursor" style="position:absolute; left:0; top:0; pointer-events:none;"></canvas>
@@ -301,8 +316,8 @@
       </div>
     </section>
 
-    <section class="card" data-tab-group="maskmap" style="grid-column: 1 / -1;">
-      <h2><span data-i18n="map.title">Detection map</span> <span class="muted" style="font-size:12px;font-weight:400" data-i18n="map.subtitle">(where in the frame each streak was seen — click a cell to filter events)</span></h2>
+    <section class="card full-span" data-tab-group="maskmap">
+      <h2><span data-i18n="map.title">Detection map</span> <span class="sub-muted" data-i18n="map.subtitle">(where in the frame each streak was seen — click a cell to filter events)</span></h2>
       <div class="row" style="margin:4px 0;">
         <label><input type="checkbox" id="toggleHighlight" checked /> <span data-i18n="map.highlight">Cell highlighting</span></label>
         <label><input type="checkbox" id="toggleHotZones" /> <span data-i18n="map.hot">Hot zones (most active cells)</span></label>
@@ -312,7 +327,7 @@
       <p class="muted" id="gridInfo">Grid: loading...</p>
     </section>
 
-    <section class="card" data-tab-group="live" style="grid-column: 1 / -1;">
+    <section class="card full-span" data-tab-group="live">
       <h2 data-i18n="events.title">Events / history</h2>
       <div class="row" style="margin:4px 0;">
         <button id="deleteSelectedBtn" class="danger">Delete selected (0)</button>
@@ -321,8 +336,8 @@
       </div>
       <div style="overflow-x:auto;">
       <table>
-        <thead><tr><th></th><th data-i18n="events.thDetected">Detected (UTC)</th><th data-i18n="events.thVideoTime">Video time</th><th data-i18n="events.thPosition">Position</th><th data-i18n="events.thStatus">Status</th><th data-i18n="events.thConfidence">Confidence</th><th data-i18n="events.thFrame">Frame</th><th data-i18n="events.thSource">Source</th><th data-i18n="events.thSnapshot">Snapshot</th><th data-i18n="events.thActions">Actions</th></tr></thead>
-        <tbody id="eventsBody"><tr><td colspan="10" class="muted" data-i18n="events.empty">No events yet.</td></tr></tbody>
+        <thead><tr><th></th><th data-i18n="events.thDetected">Detected (UTC)</th><th data-i18n="events.thVideoTime">Video time</th><th data-i18n="events.thPosition">Position</th><th data-i18n="events.thStatus">Status</th><th data-i18n="events.thConfidence">Confidence</th><th data-i18n="events.thSnapshot">Snapshot</th><th data-i18n="events.thActions">Actions</th></tr></thead>
+        <tbody id="eventsBody"><tr><td colspan="8" class="muted" data-i18n="events.empty">No events yet.</td></tr></tbody>
       </table>
       </div>
     </section>
@@ -373,7 +388,9 @@
       document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.getAttribute('data-i18n-placeholder')); });
       document.querySelectorAll('[data-i18n-tip]').forEach((el) => { el.setAttribute('data-tip', t(el.getAttribute('data-i18n-tip'))); });
       updateDeleteSelectedLabel();
-      updateLabelPreview();
+      const fmtTplInput = document.getElementById('formatTemplate');
+    if (fmtTplInput) fmtTplInput.addEventListener('input', updateLabelPreview);
+    updateLabelPreview();
       updateProfilePreview();
       try { maskRefreshStatus(); } catch {}
       renderGrid();
@@ -513,12 +530,30 @@
       document.getElementById('motionGuard').checked = p.camera_motion_guard !== false;
       if (p.label) {
         document.getElementById('formatTemplate').value = p.label;
-        updateLabelPreview();
+        const fmtTplInput = document.getElementById('formatTemplate');
+    if (fmtTplInput) fmtTplInput.addEventListener('input', updateLabelPreview);
+    updateLabelPreview();
       }
       syncTabs();
     }
-    function syncTabs() { document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === sourceType)); }
-    document.querySelectorAll('[data-tab]').forEach(btn => btn.addEventListener('click', () => { sourceType = btn.dataset.tab; syncTabs(); }));
+    function syncTabs() {
+      document.querySelectorAll('.tabs [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === sourceType));
+      const cookiesRow = document.getElementById('cookiesRow');
+      if (cookiesRow) cookiesRow.hidden = (sourceType !== 'platform');
+    }
+    document.querySelectorAll('.tabs [data-tab]').forEach(btn => btn.addEventListener('click', () => { sourceType = btn.dataset.tab; syncTabs(); }));
+    syncTabs();
+
+    (function initConfidenceSync() {
+      const slider = document.getElementById('confidenceSlider');
+      const num = document.getElementById('confidence');
+      if (!slider || !num) return;
+      slider.addEventListener('input', () => { num.value = slider.value; });
+      num.addEventListener('input', () => {
+        const v = parseFloat(num.value);
+        if (!Number.isNaN(v)) slider.value = String(Math.min(0.95, Math.max(0.1, v)));
+      });
+    })();
 
     function fmtVideoTime(e) {
       // Position within the source video/stream (mm:ss.mmm), from the detector's record.
@@ -644,7 +679,12 @@
           const lab = document.createElement('span'); lab.className = 'cellLabel'; lab.textContent = label; div.appendChild(lab);
           const cnt = document.createElement('span'); cnt.className = 'cellCount'; cnt.textContent = cell.count ? String(cell.count) : ''; div.appendChild(cnt);
           div.title = label + ': ' + (cell.count || 0) + ' detection(s)';
-          div.onclick = () => { gridFilter = (gridFilter === label ? null : label); renderGrid(); renderEvents(lastEvents); };
+          div.onclick = () => {
+            gridFilter = (gridFilter === label ? null : label);
+            renderGrid();
+            renderEvents(lastEvents, true);
+            if (gridFilter) switchMainTab('live');
+          };
           div.tabIndex = 0;
           div.setAttribute('role', 'button');
           div.addEventListener('keydown', (kev) => {
@@ -796,7 +836,8 @@
       if (b) b.textContent = t('events.deleteSelected', { n: selectedIds.size });
     }
 
-    function renderEvents(items) {
+    let _lastEventsSig = '';
+    function renderEvents(items, force = false) {
       lastEvents = items || [];
       let shown = lastEvents;
       if (gridFilter) {
@@ -804,11 +845,21 @@
         const ids = new Set((cell && cell.event_ids) || []);
         shown = lastEvents.filter(e => ids.has(e.event_id));
       }
+      const cMode = (document.getElementById('mode') || {}).value || 'auto_with_undo';
+      const sig = JSON.stringify([
+        gridFilter,
+        cMode,
+        Array.from(busyExports),
+        Array.from(exportLinks.entries()),
+        shown.map(e => [e.event_id, e.status, e.clip_path, e.snapshot_path, (gridData.event_cells || {})[e.event_id]]),
+      ]);
+      if (!force && sig === _lastEventsSig) return;
+      _lastEventsSig = sig;
       const body = document.getElementById('eventsBody');
       body.innerHTML = '';
       updateDeleteSelectedLabel();
       if (!shown.length) {
-        body.innerHTML = '<tr><td colspan="10" class="muted">' + (gridFilter ? t('events.emptyCell', { cell: gridFilter }) : t('events.empty')) + '</td></tr>';
+        body.innerHTML = '<tr><td colspan="8" class="muted">' + (gridFilter ? t('events.emptyCell', { cell: gridFilter }) : t('events.empty')) + '</td></tr>';
         return;
       }
       const countsByDate = new Map();
@@ -823,7 +874,7 @@
           currentDate = d;
           const hdr = document.createElement('tr');
           const htd = document.createElement('td');
-          htd.colSpan = 10;
+          htd.colSpan = 8;
           const b = document.createElement('b');
           b.textContent = d;
           htd.appendChild(b);
@@ -884,13 +935,39 @@
         };
         cbTd.appendChild(cb);
         tr.appendChild(cbTd);
-        const vals = [e.occurred_at_utc||'', fmtVideoTime(e), gridData.event_cells[e.event_id] || '-', e.status||'', (e.confidence??'').toString(), e.frame_index??'', e.source||''];
-          for (let vi = 0; vi < vals.length; vi++) {
-            const td = document.createElement('td');
-            td.textContent = String(vals[vi]);
-            if (vi === 2 && e.snapshot_path) { td.style.cursor = 'zoom-in'; td.title = 'Click to enlarge snapshot with grid'; td.onclick = () => openLightbox(e, 'snapshot'); }
-            tr.appendChild(td);
-          }
+        const rawIso = String(e.occurred_at_utc || '');
+        const shortTime = rawIso.length >= 19 ? rawIso.slice(11, 19) + ' UTC' : rawIso;
+        const posLabel = gridData.event_cells[e.event_id] || '-';
+        const confStr = (typeof e.confidence === 'number') ? Math.round(e.confidence * 100) + '%' : '-';
+        const timeTd = document.createElement('td');
+        timeTd.textContent = shortTime;
+        timeTd.title = rawIso;
+        tr.appendChild(timeTd);
+
+        const vidTd = document.createElement('td');
+        vidTd.textContent = fmtVideoTime(e);
+        tr.appendChild(vidTd);
+
+        const posTd = document.createElement('td');
+        posTd.textContent = posLabel;
+        if (e.snapshot_path) {
+          posTd.style.cursor = 'zoom-in';
+          posTd.title = 'Click to enlarge snapshot with grid';
+          posTd.onclick = () => openLightbox(e, 'snapshot');
+        }
+        tr.appendChild(posTd);
+
+        const stTd = document.createElement('td');
+        const badge = document.createElement('span');
+        const stVal = String(e.status || 'detected');
+        badge.className = 'status-badge ' + stVal;
+        badge.textContent = stVal;
+        stTd.appendChild(badge);
+        tr.appendChild(stTd);
+
+        const confTd = document.createElement('td');
+        confTd.textContent = confStr;
+        tr.appendChild(confTd);
           const snapTd = document.createElement('td');
           if (e.snapshot_path) {
             const name = String(e.snapshot_path).split(/[/\\]/).pop();
@@ -944,8 +1021,11 @@
       document.getElementById('startBtn').disabled = !!s.running;
       document.getElementById('stopBtn').disabled = !s.running;
       const o = await api('/api/overlay/state');
-      document.getElementById('countText').textContent = o.text || 'Meteor#0';
-      document.getElementById('overlayText').textContent = o.text || 'Meteor#0';
+      const ovText = o.text || 'Meteor#0';
+      document.getElementById('countText').textContent = ovText;
+      document.getElementById('overlayText').textContent = ovText;
+      const spt = document.getElementById('stylePreviewText');
+      if (spt) spt.textContent = ovText;
       try { gridData = await api('/api/detection_grid'); } catch {}
       renderGrid();
       const ev = await api('/api/events?limit=200');
@@ -1018,9 +1098,10 @@
         animate: document.getElementById('ovAnimate').checked,
       };
     }
-    function applyPreviewStyle() {
-      const s = currentOverlayStyle();
-      const t = document.getElementById('overlayText');
+    function _applyStyleToPreview(textId, boxId, s) {
+      const t = document.getElementById(textId);
+      const prev = document.getElementById(boxId);
+      if (!t || !prev) return;
       t.style.fontFamily = s.font;
       t.style.fontSize = (Number.isFinite(s.size) ? s.size : 48) + 'px';
       if (Array.isArray(s.text_colors) && s.text_colors.length >= 2) {
@@ -1036,9 +1117,13 @@
       }
       t.style.textShadow = 'none';
       t.style.filter = ovGlowFilter(s.glow, s.glow_level);
-      const prev = document.getElementById('overlayPreview');
       prev.style.justifyContent = s.align === 'center' ? 'center' : (s.align === 'right' ? 'flex-end' : 'flex-start');
       prev.style.display = 'flex';
+    }
+    function applyPreviewStyle() {
+      const s = currentOverlayStyle();
+      _applyStyleToPreview('overlayText', 'overlayPreview', s);
+      _applyStyleToPreview('stylePreviewText', 'stylePreview', s);
     }
     async function loadOverlayStyle() {
       try {
@@ -1337,6 +1422,8 @@
       const v = document.getElementById('formatTemplate').value;
       document.getElementById('labelPreview').textContent = t('label.previewPrefix') + v.replace(/\{count\}|#{2,}/g, '42');
     }
+    const fmtTplInput = document.getElementById('formatTemplate');
+    if (fmtTplInput) fmtTplInput.addEventListener('input', updateLabelPreview);
     updateLabelPreview();
     document.getElementById('saveConfig').onclick = async () => {
       const r = await api('/api/counter/config', {method:'PATCH', body: JSON.stringify({counting_mode: document.getElementById('mode').value, format_template: document.getElementById('formatTemplate').value})});
