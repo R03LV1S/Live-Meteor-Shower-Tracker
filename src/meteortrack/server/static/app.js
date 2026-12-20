@@ -185,7 +185,7 @@ function applyProfile(p) {
   if (confSlider) confSlider.value = String(Math.min(0.95, Math.max(0.1, parseFloat(confVal) || 0.5)));
   document.getElementById('motionGuard').checked = p.camera_motion_guard !== false;
   if (p.label) {
-    document.getElementById('formatTemplate').value = p.label;
+    document.getElementById('formatTemplate').value = p.label.endsWith('{count}') ? p.label.slice(0, -7) : p.label;
     updateLabelPreview();
   }
   syncTabs();
@@ -1078,7 +1078,8 @@ document.getElementById('setOffset').onclick = async () => { await api('/api/cou
 document.getElementById('reset').onclick = async () => { await api('/api/counter/reset', {method:'POST', body: JSON.stringify({})}); refresh(); };
 function updateLabelPreview() {
   const v = document.getElementById('formatTemplate').value;
-  document.getElementById('labelPreview').textContent = t('label.previewPrefix') + v.replace(/\{count\}|#{2,}/g, '42');
+  const rendered = /\{count\}|#{2,}/.test(v) ? v.replace(/\{count\}|#{2,}/g, '42') : v + '42';
+  document.getElementById('labelPreview').textContent = t('label.previewPrefix') + rendered;
 }
 const fmtTplInput = document.getElementById('formatTemplate');
 if (fmtTplInput) fmtTplInput.addEventListener('input', updateLabelPreview);

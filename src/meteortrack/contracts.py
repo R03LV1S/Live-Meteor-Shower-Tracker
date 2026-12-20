@@ -137,6 +137,8 @@ class HealthStatus(StrictModel):
 
 
 class WSEnvelope(StrictModel):
-    type: Literal["hello", "meteor_event", "counter_state", "stats", "health", "heartbeat"]
+    type: Literal[
+        "hello", "meteor_event", "counter_state", "overlay_style", "stats", "health", "heartbeat"
+    ]
     payload: dict[str, Any] = Field(default_factory=dict)
     ts_utc: datetime = Field(default_factory=utc_now)
