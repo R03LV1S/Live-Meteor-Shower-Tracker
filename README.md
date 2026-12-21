@@ -1,28 +1,25 @@
 # Live Meteor Shower Tracker
 
-Watches the sky from a video, a stream, or a camera, finds meteors, and counts them live. The count appears on a dashboard and in an OBS overlay.
+Automatically track and record meteors from a live stream, a video URL, or a local video file/camera offline.
 
 It runs on your own computer. Nothing is uploaded anywhere.
-
----
 
 ## What you need
 
 - A computer running Windows, macOS, or Linux
-- Internet the first time you start it (it downloads what it needs)
-- That's it. The launcher installs the rest for you.
+- Internet the first time you start it (it downloads what it needs automatically)
 
 ## Install and start
 
 ### Windows
 
-1. On this page, click the green **Code** button (top right of the file list), then click **Download ZIP**.
-2. Find the ZIP in your Downloads folder. Right-click it and click **Extract All...**, then **Extract**. Click the "show folder once completed" checkbox to automatically open the folder once completed.
-3. Open the extracted folder and Double-click **`run.bat`**.
-4. The first time, a black window (command window) downloads a few hundred MB files. This can take several minutes. **Leave the black window open** - if you close it, the tracker stops. When it asks to put a shortcut on your desktop type Y for yes and press enter. You can also manually create a shortcut by right-clicking run.bat and sending it to your desktop, then you can rename the shortcut to Meteor Shower Tracker or whatever you want.
-5. When setup finishes, your web browser opens by itself at `http://127.0.0.1:8765`. if it does not automatically open your browser, copy the URL and paste it manually.
+1. On this page, click the green **Code** button (top right of the file list), then click **Download ZIP**. (You can also click the latest version/package and download the "Source code (zip)" file at the bottom)
+2. Find the ZIP in your Downloads folder. Right-click it and click **Extract All...**, then select your Desktop folder (or your preferred location) and press **Extract**. Click the **show extracted files when complete** checkbox to automatically open the folder once completed.
+3. Once the extracted folder opens Double-click **`run.bat`**.
+4. The first time, a black window (command window) downloads a few hundred MB files. **Leave the black window open** - if you close it, the tracker stops. This download can take several minutes depending on your connection speed. When it asks to put a shortcut on your desktop type Y for yes and press enter. You can also manually create a shortcut by right-clicking run.bat and sending it to your desktop, then you can rename the shortcut to Meteor Shower Tracker or whatever you want.
+5. When setup finishes, your web browser should open by itself at `http://127.0.0.1:8765`. If it does not automatically open your browser, copy the URL and paste it manually in a new tab/window.
 
-When it finishes the setup installation you should see a browser window with the Live Meteor Shower Tracker dashboard with a big counter that says `Meteor#0`.
+When it finishes the setup installation you should see a browser window with the Live Meteor Shower Tracker dashboard.
 
 ### macOS
 
