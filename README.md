@@ -18,8 +18,6 @@ It runs on your own computer. Nothing is uploaded anywhere.
 
 ### Windows - no extra programs to install
 
-You are on the project page (https://github.com/R03LV1S/Live-Meteor-Shower-Tracker). From there:
-
 1. Click the green **Code** button, then **Download ZIP**.
 2. Right-click the downloaded ZIP and choose **Extract All...** (for example, to your Desktop).
 3. Open the extracted folder and double-click `run.bat`.
