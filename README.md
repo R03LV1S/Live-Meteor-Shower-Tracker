@@ -16,32 +16,41 @@ It runs on your own computer. Nothing is uploaded anywhere.
 
 ## Install and start (easiest way)
 
-1. **Install git once.**
-   Go to https://git-scm.com, download the installer, and click Next, Next, Finish.
+### Windows - no extra programs to install
 
-2. **Open Git Bash.**
-   It is installed with git. You will see a black terminal window.
+1. Open the project page: https://github.com/R03LV1S/live-meteor-shower-tracker
+2. Click the green **Code** button, then **Download ZIP**.
+3. Right-click the downloaded ZIP and choose **Extract All...** (for example, to your Desktop).
+4. Open the extracted folder and double-click `run.bat`.
+5. A black window opens and sets things up. The first time it downloads a few hundred MB and can take several minutes. **Keep the window open** - closing it stops the tracker.
+6. Your browser should open `http://127.0.0.1:8765` automatically. If it does not, open that address yourself.
 
-3. **Copy and paste these two lines**, then press Enter:
-
-   ```bash
-   cd ~/Desktop
-   git clone --recurse-submodules https://github.com/R03LV1S/live-meteor-shower-tracker.git
-   ```
-
-   This puts a folder called `live-meteor-shower-tracker` on your Desktop.
-
-4. **Start the app.**
-   - Windows: open the folder and double-click `run.bat`.
-   - macOS / Linux: double-click `run.sh` (or run `./run.sh` in a terminal).
-
-5. **Wait the first time.**
-   It downloads a few hundred MB and may take several minutes. Keep the black window open. Closing it stops the tracker.
-
-6. **Your browser should open** `http://127.0.0.1:8765` automatically.
-   If it does not, open your browser and type that address.
+The launcher may install two helper tools (uv and FFmpeg) by itself. You don't have to do anything.
 
 You should now see the dashboard with a big counter that says `Meteor#0`.
+
+### macOS / Linux
+
+The same ZIP works, but start it from a terminal:
+
+```bash
+cd ~/Desktop/live-meteor-shower-tracker-main
+chmod +x run.sh
+./run.sh
+```
+
+(The folder name may end in `-main`.)
+
+### Prefer git? (optional, any OS)
+
+If you already use git:
+
+```bash
+git clone --recurse-submodules https://github.com/R03LV1S/live-meteor-shower-tracker.git
+cd live-meteor-shower-tracker
+./run.sh        # macOS / Linux
+run.bat         # Windows
+```
 
 ## Use the dashboard (step by step)
 
@@ -116,7 +125,7 @@ Click **Stop**, then close the black terminal window.
 | "Port 8765 is already in use" | Another program is using that port. Run `uv run meteor-track --port 9000` and open `http://127.0.0.1:9000`. |
 | A YouTube/TikTok/Twitch/Kick link won't start | First check that the link plays in your normal browser. TikTok especially blocks bots. |
 | YouTube says "Sign in to confirm you're not a bot" | On the dashboard, set **Browser cookies** to the browser you are logged into (for example `chrome`, `edge`, `firefox`, `brave`). Your login is never saved or shared. |
-| It says `No module named 'metlib'` | The detection engine was not downloaded. Install git from https://git-scm.com and run the launcher again. |
+| It says `No module named 'metlib'` | The detection engine was not downloaded. Check your internet connection and run the launcher again. If you cloned with git, run `git submodule update --init --recursive` inside the folder. |
 
 ## Words on the screen, explained
 
