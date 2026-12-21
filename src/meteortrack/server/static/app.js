@@ -679,7 +679,7 @@ function renderEvents(items, force = false) {
     posTd.textContent = posLabel;
     if (e.snapshot_path) {
       posTd.style.cursor = 'zoom-in';
-      posTd.title = 'Click to enlarge snapshot with grid';
+      posTd.title = t('events.snapTip');
       posTd.onclick = () => openLightbox(e, 'snapshot');
     }
     tr.appendChild(posTd);
@@ -713,21 +713,21 @@ function renderEvents(items, force = false) {
       const snapTd = document.createElement('td');
       if (e.snapshot_path) {
         const name = String(e.snapshot_path).split(/[/\\]/).pop();
-        const img = document.createElement('img'); img.className='thumb'; img.src = '/api/snapshots/' + encodeURIComponent(name); img.alt='snapshot'; img.title = 'Click to enlarge'; img.onclick = () => openLightbox(e, 'snapshot'); snapTd.appendChild(img);
+        const img = document.createElement('img'); img.className='thumb'; img.src = '/api/snapshots/' + encodeURIComponent(name); img.alt='snapshot'; img.title = t('events.snapTip'); img.onclick = () => openLightbox(e, 'snapshot'); snapTd.appendChild(img);
       } else { snapTd.textContent = '-'; }
       tr.appendChild(snapTd);
       const actionTd = document.createElement('td');
       const cMode = (document.getElementById('mode') || {}).value || 'auto_with_undo';
       if (e.status === 'rejected' || (cMode === 'confirm_required' && e.status !== 'confirmed')) {
-        const cBtn = document.createElement('button'); cBtn.textContent=t('events.confirm'); cBtn.className='secondary'; cBtn.style.marginRight='6px'; cBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/confirm', {method:'POST'}); refresh(); };
+        const cBtn = document.createElement('button'); cBtn.textContent=t('events.confirm'); cBtn.className='secondary'; cBtn.style.marginRight='6px'; cBtn.title = t('events.confirmTip'); cBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/confirm', {method:'POST'}); refresh(); };
         actionTd.appendChild(cBtn);
       }
       if (e.status !== 'rejected') {
-        const rBtn = document.createElement('button'); rBtn.textContent=t('events.reject'); rBtn.className='danger'; rBtn.style.marginRight='6px'; rBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/reject', {method:'POST'}); refresh(); };
+        const rBtn = document.createElement('button'); rBtn.textContent=t('events.reject'); rBtn.className='danger'; rBtn.style.marginRight='6px'; rBtn.title = t('events.rejectTip'); rBtn.onclick = async ()=>{ await api('/api/events/' + e.event_id + '/reject', {method:'POST'}); refresh(); };
         actionTd.appendChild(rBtn);
       }
       if (e.clip_path) {
-        const vBtn = document.createElement('button'); vBtn.textContent=t('events.clip'); vBtn.className='secondary'; vBtn.style.marginRight='6px'; vBtn.onclick = () => openLightbox(e, 'video');
+        const vBtn = document.createElement('button'); vBtn.textContent=t('events.clip'); vBtn.className='secondary'; vBtn.style.marginRight='6px'; vBtn.title = t('events.clipTip'); vBtn.onclick = () => openLightbox(e, 'video');
         actionTd.appendChild(vBtn);
       }
       const dBtn = document.createElement('button'); dBtn.textContent=t('events.delete'); dBtn.className='danger'; dBtn.onclick = async ()=>{ if (!confirm(t('confirm.deleteEvent'))) return; await api('/api/events/' + e.event_id, {method:'DELETE'}); selectedIds.delete(e.event_id); showToast(t('toast.eventDeleted'), 'ok'); refresh(); };
