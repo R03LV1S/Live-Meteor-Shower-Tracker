@@ -5,6 +5,7 @@ import base64
 import logging
 import re
 import threading
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -36,6 +37,7 @@ from meteortrack.highlights import (
     run_export,
 )
 from meteortrack.ingest.devices import list_devices
+from meteortrack.ingest.multi_camera import MultiCameraManager
 from meteortrack.ingest.supervisor import StreamSupervisor
 from meteortrack.manifest import build_manifest, write_manifest
 from meteortrack.observer import load_observer, save_observer
@@ -117,12 +119,23 @@ def create_app(
     broadcaster: WSBroadcaster | None = None,
     initial_source: str | None = None,
     initial_source_type: str | None = None,
+    camera_factory: Callable[[], Any] | None = None,
 ) -> FastAPI:
     data_dir = Path(data_dir)
     snapshots_dir = Path(snapshots_dir)
     if store is None:
         store = EventStore(data_dir=data_dir, snapshots_dir=snapshots_dir)
     broadcaster = broadcaster or WSBroadcaster()
+    if camera_factory is None:
+
+        def camera_factory() -> StreamSupervisor:
+            return StreamSupervisor(
+                data_dir=str(data_dir),
+                snapshots_dir=str(snapshots_dir),
+                clips_dir=str(data_dir / "clips"),
+            )
+
+    camera_manager = MultiCameraManager(store=store, supervisor_factory=camera_factory)
 
     async def _darkness_guard_loop(guard: DarknessGuard) -> None:
         while True:
@@ -155,6 +168,10 @@ def create_app(
                 except asyncio.CancelledError:
                     pass
             try:
+                camera_manager.stop_all()
+            except Exception:
+                pass
+            try:
                 app.state.supervisor.stop()
             except Exception:
                 pass
@@ -176,6 +193,7 @@ def create_app(
     app.state.data_dir = data_dir
     app.state.snapshots_dir = snapshots_dir
     app.state.broadcaster = broadcaster
+    app.state.cameras = camera_manager
     try:
         provider = resolve_provider("default")
     except Exception:
@@ -209,6 +227,32 @@ def create_app(
         except Exception:
             pass
         return None
+
+    def _write_run_manifest(
+        config: StreamConfig,
+        run_date: str,
+        rid: str,
+        mask_path: Path | None,
+        cam: dict[str, Any],
+    ) -> None:
+        try:
+            try:
+                provider_info = resolve_provider(config.provider).model_dump(mode="json")
+            except Exception:
+                provider_info = {"requested": config.provider, "selected": None}
+            manifest = build_manifest(
+                run_id=rid,
+                date=run_date,
+                config=config,
+                provider=provider_info,
+                mask_path=mask_path if mask_path and mask_path.is_file() else None,
+                repo_root=Path(__file__).resolve().parents[3],
+                shower=best_shower(datetime.now(UTC).date()),
+                camera=cam,
+            )
+            write_manifest(Path(app.state.data_dir) / "history" / run_date / rid, manifest)
+        except Exception:
+            logger.warning("could not write session manifest", exc_info=True)
 
     def on_event(event: MeteorEvent) -> None:
         stored, accepted = store.add_event(event)
@@ -802,25 +846,9 @@ def create_app(
         run_id = store.begin_run()
         supervisor.snapshots_dir = str(store.current_snapshots_dir())
         supervisor.clips_dir = str(store.current_clips_dir())
-        try:
-            run_date, rid = store.current_run or ("", run_id)
-            try:
-                provider_info = resolve_provider(config.provider).model_dump(mode="json")
-            except Exception:
-                provider_info = {"requested": config.provider, "selected": None}
-            manifest = build_manifest(
-                run_id=rid,
-                date=run_date,
-                config=config,
-                provider=provider_info,
-                mask_path=mask_path if mask_path.is_file() else None,
-                repo_root=Path(__file__).resolve().parents[3],
-                shower=best_shower(datetime.now(UTC).date()),
-                camera=cam,
-            )
-            write_manifest(Path(app.state.data_dir) / "history" / run_date / rid, manifest)
-        except Exception:
-            logger.warning("could not write session manifest", exc_info=True)
+        run_date, rid = store.current_run or ("", run_id)
+        if run_date and rid:
+            _write_run_manifest(config, run_date, rid, mask_path, cam)
         await asyncio.to_thread(supervisor.start, config)
         guard = getattr(app.state, "darkness_guard", None)
         if guard is not None:
@@ -850,6 +878,39 @@ def create_app(
     @app.get("/api/stream/status")
     def stream_status() -> dict[str, Any]:
         return supervisor.status()
+
+    @app.get("/api/cameras")
+    def cameras_list() -> dict[str, Any]:
+        return {"items": camera_manager.list()}
+
+    @app.post("/api/cameras/start")
+    async def cameras_start(payload: dict[str, Any]) -> dict[str, Any]:
+        sid = str(payload.get("id") or "").strip()
+        if not sid:
+            raise HTTPException(status_code=400, detail="id is required")
+        try:
+            config = StreamConfig.model_validate({k: v for k, v in payload.items() if k != "id"})
+        except Exception as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+        mask_path = (Path(app.state.data_dir) / "mask.png").resolve()
+        if mask_path.is_file() and not config.mask_path:
+            config = config.model_copy(update={"mask_path": str(mask_path)})
+        cam = load_camera(app.state.data_dir)
+        scale = calibration(cam, _latest_frame_size()).get("pixel_scale_px_per_deg")
+        if scale:
+            config = config.model_copy(update={"plate_scale_px_per_deg": scale})
+        try:
+            item = await asyncio.to_thread(camera_manager.start, sid, config)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        _write_run_manifest(config, item["date"], item["run_id"], mask_path, cam)
+        return item
+
+    @app.post("/api/cameras/stop")
+    async def cameras_stop(payload: dict[str, Any]) -> dict[str, Any]:
+        sid = str(payload.get("id") or "").strip()
+        ok = await asyncio.to_thread(camera_manager.stop, sid)
+        return {"ok": ok, "id": sid}
 
     @app.post("/api/events/{event_id}/confirm")
     async def confirm_event(event_id: str) -> dict[str, Any]:

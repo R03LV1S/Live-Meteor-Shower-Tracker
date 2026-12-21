@@ -1391,6 +1391,60 @@ document.getElementById('camSave').onclick = async () => {
 };
 loadCamera();
 
+// ---- Extra cameras ----
+let _extraSeq = 0;
+document.getElementById('extraStart').onclick = async () => {
+  const src = document.getElementById('extraSource').value.trim();
+  if (!src) return;
+  _extraSeq += 1;
+  const payload = {
+    id: 'cam' + _extraSeq,
+    source_type: document.getElementById('extraSourceType').value,
+    source: src,
+    live_mode: true,
+    confidence_threshold: parseFloat(document.getElementById('confidence').value || '0.5'),
+    provider: document.getElementById('provider').value,
+  };
+  const r = await api('/api/cameras/start', {method:'POST', body: JSON.stringify(payload)});
+  if (r && r.detail) { showToast(String(r.detail), 'err'); return; }
+  document.getElementById('extraSource').value = '';
+  loadExtraCameras();
+};
+async function loadExtraCameras() {
+  const d = await api('/api/cameras');
+  const box = document.getElementById('extraList');
+  box.innerHTML = '';
+  const items = (d && d.items) || [];
+  if (!items.length) {
+    box.innerHTML = '<span class="muted">' + t('multi.empty') + '</span>';
+    return;
+  }
+  for (const c of items) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.style.margin = '4px 0';
+    const name = document.createElement('b');
+    name.textContent = c.id;
+    const src = document.createElement('span');
+    src.className = 'muted';
+    src.style.fontSize = '12px';
+    src.textContent = c.source_type + ' · ' + c.source;
+    const state = document.createElement('span');
+    state.textContent = (c.running ? '● ' : '○ ') + (c.ingest_state || (c.running ? 'running' : 'stopped')) + ' · ' + t('multi.counted') + ' ' + c.counted;
+    row.append(name, src, state);
+    if (c.running) {
+      const b = document.createElement('button');
+      b.className = 'danger';
+      b.textContent = t('source.stop');
+      b.onclick = async () => { await api('/api/cameras/stop', {method:'POST', body: JSON.stringify({id: c.id})}); loadExtraCameras(); };
+      row.appendChild(b);
+    }
+    box.appendChild(row);
+  }
+}
+loadExtraCameras();
+setInterval(loadExtraCameras, 3000);
+
 // ---- Sound alerts ----
 const alertPrefsKey = 'meteortrack.alertPrefs';
 let alertPrefs = { enabled: false, mode: 'beep', volume: 0.5 };

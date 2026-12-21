@@ -93,6 +93,14 @@ Click **Start**. The status line says `running` when it works.
 
 If it shows an error, check: Is FFmpeg installed? Is the path or address correct? Is another app using the camera? For platform links, the status line also says which resolver failed.
 
+### Run more than one camera
+
+Use the **Extra cameras** card to add up to 4 more sources at the same time. Paste the source, pick its type, and click Start.
+
+- Each extra camera gets its own run folder and its own per-camera count.
+- The main counter, the overlay, and the detection map combine all cameras.
+- Every camera runs its own detection process, so watch CPU/GPU load before adding many.
+
 ### 3. Watch and correct the count
 
 - The big counter goes up automatically: `Meteor#1`, `Meteor#2`, ...

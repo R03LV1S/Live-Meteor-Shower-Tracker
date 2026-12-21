@@ -103,13 +103,23 @@ class EventStore:
 
     # ------------------------------------------------------------------ runs
 
+    def new_run(self, run_id: str | None = None) -> tuple[str, str]:
+        """Create a run folder and return (date, run_id) without touching the legacy pointer."""
+        with self._lock:
+            now = datetime.now(UTC)
+            date = now.strftime("%Y-%m-%d")
+            base = run_id or now.strftime("%Y%m%dT%H%M%SZ")
+            rid = base
+            n = 1
+            while (self._history_root / date / rid).exists():
+                n += 1
+                rid = f"{base}-{n}"
+            (self._history_root / date / rid / "snapshots").mkdir(parents=True, exist_ok=True)
+            return date, rid
+
     def begin_run(self, run_id: str | None = None) -> str:
         """Start a new history run: history/<UTC-date>/<run-id>/ with its own events + snapshots."""
-        now = datetime.now(UTC)
-        date = now.strftime("%Y-%m-%d")
-        rid = run_id or now.strftime("%Y%m%dT%H%M%SZ")
-        run_dir = self._history_root / date / rid
-        (run_dir / "snapshots").mkdir(parents=True, exist_ok=True)
+        date, rid = self.new_run(run_id)
         self._current_run = (date, rid)
         return rid
 
@@ -185,8 +195,14 @@ class EventStore:
         self._seen_dedup[key] = now
         return False
 
-    def add_event(self, event: MeteorEvent) -> tuple[MeteorEvent, bool]:
-        """Add event. Returns (event, accepted_for_count)."""
+    def add_event(
+        self, event: MeteorEvent, run: tuple[str, str] | None = None
+    ) -> tuple[MeteorEvent, bool]:
+        """Add event. Returns (event, accepted_for_count).
+
+        `run` routes the event into a specific history run (multi-camera);
+        without it the legacy current-run pointer is used.
+        """
         with self._lock:
             # Redact sensitive URL tokens before persistence/broadcast.
             event.source = redact_url(event.source) or event.source
@@ -217,8 +233,9 @@ class EventStore:
 
             record = event.model_dump(mode="json")
             record["_decision"] = reason
-            if self._current_run:
-                date, rid = self._current_run
+            target_run = run if run is not None else self._current_run
+            if target_run:
+                date, rid = target_run
                 target = self._history_root / date / rid / "events.jsonl"
             else:
                 target = self._events_path
@@ -254,6 +271,13 @@ class EventStore:
                     out.append(row)
             out.sort(key=lambda r: str(r.get("occurred_at_utc") or ""))
             return out
+
+    def run_records(self, run: tuple[str, str]) -> list[dict[str, Any]]:
+        """Raw records of one history run (works across UTC midnight)."""
+        date, rid = run
+        path = self._history_root / date / rid / "events.jsonl"
+        with self._lock:
+            return self._read_target(path)
 
     def _delete_snapshot_file(self, rec: dict[str, Any]) -> None:
         sp = rec.get("snapshot_path")

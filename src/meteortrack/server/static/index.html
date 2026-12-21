@@ -149,6 +149,22 @@
     </section>
 
     <section class="card" data-tab-group="live">
+      <h2 data-i18n="multi.title">Extra cameras</h2>
+      <p class="muted" style="font-size:12px" data-i18n="multi.hint">Run more cameras at once. Each camera gets its own run folder and count; the main counter and detection map combine them all.</p>
+      <div class="row">
+        <input id="extraSource" data-i18n-placeholder="source.placeholder" placeholder="File path / URL / device name" style="flex:1;min-width:220px" />
+        <select id="extraSourceType">
+          <option value="file" data-i18n="source.tabFile">Video File</option>
+          <option value="network" data-i18n="source.tabNetwork">Camera / Direct Stream</option>
+          <option value="platform" data-i18n="source.tabPlatform">YouTube / TikTok / Twitch</option>
+          <option value="device" data-i18n="source.tabDevice">Webcam / OBS Virtual Cam</option>
+        </select>
+        <button id="extraStart" data-i18n="source.start">Start</button>
+      </div>
+      <div id="extraList" style="font-size:13px"></div>
+    </section>
+
+    <section class="card" data-tab-group="live">
       <h2 data-i18n="sky.title">Sky &amp; darkness</h2>
       <div class="row">
         <label data-i18n="sky.latitude">Latitude</label>

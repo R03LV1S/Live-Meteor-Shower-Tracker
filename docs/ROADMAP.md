@@ -27,5 +27,5 @@ Planned features for astronomy users, grouped by effort. Status: **planned** unl
 
 16. **Multi-camera triangulation** — synchronized cameras give trajectory, altitude and orbit.
 17. **Secure remote access** — token/passkey auth, TLS, read-only overlay vs control roles.
-18. **Multi-source capture** — several cameras at once with per-source counters and a merged map.
+18. **Multi-source capture** *(done)* — several cameras at once with per-source counters and a merged map.
 19. **Season-long analytics database** — SQLite/DuckDB over months of runs for shower comparisons and rate curves.
