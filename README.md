@@ -6,8 +6,6 @@ It runs on your own computer. Nothing is uploaded anywhere.
 
 ---
 
-# Part 1 - For everyone
-
 ## What you need
 
 - A computer running Windows, macOS, or Linux
