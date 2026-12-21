@@ -107,10 +107,24 @@ If you see an error, check:
 - Every detection appears in **Events / history** with a small picture (snapshot).
 - Wrong detection (a plane, satellite, or noise)? Click **Reject**. The count goes back down.
 - Want to double-check one? Click **Confirm**.
+- **See the moment itself:** click a snapshot picture or **▶ clip** to play the ~2-second video of that detection.
+- **Hear it:** tick **Sound alerts** in the Counter card to get a beep (or spoken count) on every detection. Volume is adjustable.
+- **Find one event:** use the filter row above the table (confidence, status, type, or grid cell). Your last filter is remembered.
+- **Where in the sky:** the **Mask & Map** tab has a detection map. Cells show where meteors appeared; click a cell to see only those events. **Hot zones** colors the busiest cells.
 - Need to fix the number by hand? Use **-1**, **+1**, **Set Starting Number**, or **Reset**.
 - The count is also saved in `data/meteor_count.txt`.
 
-### Step 4 - Show the count on your stream (OBS / TikTok LIVE Studio)
+### Step 4 - Make a highlight video
+
+After a night of detections, turn the clips into one shareable video:
+
+1. Scroll to **Events / history** and find the date header for that night.
+2. Click **Export highlights**. The button shows live progress (for example `Exporting 12/40…`) so you know it is working.
+3. When it finishes, click **Open export** to play or share the video.
+
+Rejected events are left out automatically. The result is one MP4 you can post anywhere.
+
+### Step 5 - Show the count on your stream (OBS / TikTok LIVE Studio)
 
 1. In OBS, add a **Browser Source**.
 2. Set **URL** to `http://127.0.0.1:8765/overlay`.
@@ -119,7 +133,7 @@ The overlay has a transparent background, so you can place it anywhere.
 
 To change the text before the number, type it in **Label** on the dashboard and click **Save**. The overlay updates instantly.
 
-### Step 5 - Hide trees, roofs, or lights that cause false counts
+### Step 6 - Hide trees, roofs, or lights that cause false counts
 
 If the count keeps going up on things that are not meteors:
 
@@ -131,7 +145,7 @@ If the count keeps going up on things that are not meteors:
    - **Clear** starts over.
 4. Click **Save mask**. It applies live in about one second, with no restart.
 
-### Step 6 - When you are done
+### Step 7 - When you are done
 
 Click **Stop**, then close the black terminal window.
 
@@ -143,7 +157,7 @@ Click **Stop**, then close the black terminal window.
 | `run.bat` opens and closes instantly | Open a terminal in the project folder and run `uv run python -m meteortrack.bootstrap --serve` to see the error message. |
 | Setup is very slow or fails | The first run downloads a lot. Run the launcher again (it resumes), or check your internet connection. |
 | No meteors are detected | Point the camera at more open sky, lower **Confidence** a little (for example 0.3), and keep lights and roofs out of the picture. |
-| The count keeps going up on trees or roofs | Click **Reject** on the false events, or paint them out with the **Exclusion mask** (Step 5). |
+| The count keeps going up on trees or roofs | Click **Reject** on the false events, or paint them out with the **Exclusion mask** (Step 6). |
 | The overlay is blank in OBS but fine in your browser | Put `http://127.0.0.1:8765/overlay?test=1` in the OBS Browser Source. A red box with "OVERLAY LOADED" means the page loads (fix layer order or visibility). No red box means the source is not loading (check the URL, then Refresh). |
 | "Port 8765 is already in use" | Another program is using that port. Run `uv run meteor-track --port 9000` and open `http://127.0.0.1:9000`. |
 | A YouTube/TikTok/Twitch/Kick link won't start | First check that the link plays in your normal browser. TikTok especially blocks bots. |
