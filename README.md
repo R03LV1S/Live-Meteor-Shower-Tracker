@@ -12,39 +12,74 @@ It runs on your own computer. Nothing is uploaded anywhere.
 - Internet the first time you start it (it downloads what it needs)
 - That's it. The launcher installs the rest for you.
 
-## Install and Start guide
+## Install and start
 
-### Windows - no extra programs to install
+Pick YOUR operating system. Follow only those steps.
 
-1. Click the green **Code** button, then **Download ZIP**.
-2. Right-click the downloaded ZIP and choose **Extract All...** (for example, to your Desktop).
-3. Open the extracted folder and double-click `run.bat`.
-4. A black window opens and sets things up. The first time it downloads a few hundred MB and can take several minutes. **Keep the window open** - closing it stops the tracker.
-5. Your browser should open `http://127.0.0.1:8765` automatically. If it does not, open that address yourself.
+### Windows
 
-The launcher may install two helper tools (uv and FFmpeg) by itself. You don't have to do anything.
+You don't need to install anything else.
 
-You should now see the dashboard with a big counter that says `Meteor#0`.
+1. On this page, click the green **Code** button (top right of the file list), then click **Download ZIP**.
+2. Find the ZIP in your Downloads folder. Right-click it and click **Extract All...**, then **Extract**.
+3. Open the extracted folder.
+4. Double-click **`run.bat`**.
+5. Wait. The first time, a black window downloads a few hundred MB. This can take several minutes. **Leave the black window open** - if you close it, the tracker stops.
+6. When setup finishes, your web browser opens by itself at `http://127.0.0.1:8765`.
 
-### macOS / Linux
+Done. You should see the dashboard with a big counter that says `Meteor#0`.
 
-Yes - there is a script: `run.sh`. One terminal line does everything the first time:
+The window installs two helper tools (uv and FFmpeg) by itself the first time. You don't need to do anything.
 
-```bash
-cd ~/Desktop/Live-Meteor-Shower-Tracker-main && chmod +x run.sh run.command && ./run.sh
+### macOS
+
+You need the Terminal app once, for one command. It makes the files runnable. You will not need the Terminal again.
+
+1. On this page, click the green **Code** button, then click **Download ZIP**.
+2. Double-click the ZIP to extract it. A folder appears.
+3. Open **Terminal** (press Cmd+Space, type `Terminal`, press Enter).
+4. Type exactly this and press Enter - copy and paste is fine:
+
+   ```
+   cd ~/Downloads/Live-Meteor-Shower-Tracker-main && chmod +x run.sh run.command
+   ```
+
+   If your ZIP went somewhere else, open the folder, drag it into the Terminal window, and press Enter - that fills in the location for you.
+
+5. Start the app with:
+
+   ```
+   ./run.sh
+   ```
+
+6. Wait for setup (the first time it downloads a few hundred MB), then your browser opens at `http://127.0.0.1:8765`.
+
+Next time, you don't need the Terminal: open the folder and double-click **`run.command`**.
+
+### Linux
+
+1. On this page, click the green **Code** button, then click **Download ZIP**.
+2. Extract the ZIP (right-click → Extract).
+3. Open Terminal in that folder (often: right-click inside the folder → "Open in Terminal").
+4. Run:
+
+   ```
+   chmod +x run.sh && ./run.sh
+   ```
+
+5. Wait for setup (the first time it downloads a few hundred MB), then your browser opens at `http://127.0.0.1:8765`.
+
+### When it has started (any OS)
+
+- You should see a dashboard with a big counter that says `Meteor#0`.
+- The black/terminal window is the app itself. **Closing it stops the tracker.** You can minimize it.
+- If your browser did not open, type `http://127.0.0.1:8765` into it yourself.
+
+### Prefer git? (optional)
+
+If you already use git, you can clone instead of downloading the ZIP:
+
 ```
-
-(The folder name may end in `-main`.)
-
-Why a terminal? macOS opens `.sh` files in a text editor, and ZIP downloads remove the "executable" permission. The line above sets that permission once and starts the app.
-
-After that first line, macOS users can double-click `run.command` in Finder instead. On Linux, most file managers can run `run.sh` after that, or keep using the terminal.
-
-### Prefer git? (optional, any OS)
-
-If you already use git:
-
-```bash
 git clone --recurse-submodules https://github.com/R03LV1S/Live-Meteor-Shower-Tracker.git
 cd Live-Meteor-Shower-Tracker
 ./run.sh        # macOS / Linux
