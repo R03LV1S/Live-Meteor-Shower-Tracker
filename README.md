@@ -186,6 +186,10 @@ In **Mask & Map → Camera calibration**, enter your sensor width/height and foc
 
 In **Events / history**, each date has an **Export highlights** button. It joins that night's clips into one MP4. If they cannot be joined, it makes a zip with a manifest instead. The button shows progress (for example `Exporting 12/40…`). When it finishes, **Open export** appears. Deleted detections are skipped, and the newest 5 exports per date are kept.
 
+## Season stats
+
+The **Season stats** card (Mask & Map tab) builds a local SQLite index of your run history and shows totals, nights, meteors per night, counts by type, top showers, top cells, and an hour histogram. Choose 7/30/90 days or All. **Refresh** reindexes immediately; otherwise it updates automatically every 20 seconds.
+
 ## Dashboard words, explained
 
 | Word | What it means |

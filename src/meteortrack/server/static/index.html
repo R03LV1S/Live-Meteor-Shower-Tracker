@@ -325,6 +325,22 @@
       <p class="muted" id="gridInfo">Grid: loading...</p>
     </section>
 
+    <section class="card full-span" data-tab-group="maskmap">
+      <h2 data-i18n="analytics.title">Season stats</h2>
+      <div class="row">
+        <label data-i18n="analytics.days">Days</label>
+        <select id="analyticsDays">
+          <option value="7">7</option>
+          <option value="30" selected>30</option>
+          <option value="90">90</option>
+          <option value="0">All</option>
+        </select>
+        <button id="analyticsRefresh" class="secondary" data-i18n="analytics.refresh">Refresh</button>
+        <span id="analyticsInfo" class="muted" style="font-size:12px"></span>
+      </div>
+      <div id="analyticsPanel" class="muted" style="font-size:13px"></div>
+    </section>
+
     <section class="card full-span" data-tab-group="live">
       <h2><span data-i18n="events.title">Events / history</span> <span class="help" tabindex="0" role="note" data-i18n-tip="tip.events" data-tip="One row per detected meteor: time, position in the video, grid cell and confidence. Reject a row to remove a false one.">?</span></h2>
       <div class="row" style="margin:4px 0;">

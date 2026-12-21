@@ -1391,6 +1391,68 @@ document.getElementById('camSave').onclick = async () => {
 };
 loadCamera();
 
+// ---- Season analytics ----
+async function loadAnalytics() {
+  const days = parseInt(document.getElementById('analyticsDays').value, 10) || 0;
+  const d = await api('/api/analytics/summary?days=' + days);
+  const box = document.getElementById('analyticsPanel');
+  box.innerHTML = '';
+  if (!d || d.detail || !d.totals || !d.totals.events) {
+    box.textContent = t('analytics.noData');
+    return;
+  }
+  const tot = d.totals;
+  const line = (txt, bold) => {
+    const p = document.createElement('div');
+    if (bold) p.style.fontWeight = '700';
+    p.textContent = txt;
+    box.appendChild(p);
+    return p;
+  };
+  line(
+    t('analytics.events') + ': ' + tot.events +
+    ' · ' + t('multi.counted') + ': ' + tot.counted +
+    ' · ' + t('analytics.nights') + ': ' + tot.nights +
+    ' · ' + t('analytics.rate') + ': ' + (tot.rate_per_night ?? '—')
+  );
+  const table = (title, rows) => {
+    if (!rows || !rows.length) return;
+    const h = line(title, true);
+    h.style.marginTop = '8px';
+    for (const r of rows.slice(0, 10)) {
+      const name = r.name ?? r.date ?? r.hour ?? '?';
+      const count = r.counted ?? r.n ?? 0;
+      line(name + ': ' + count);
+    }
+  };
+  table(t('events.thClass'), d.by_class);
+  table(t('analytics.topShowers'), d.top_showers);
+  table(t('analytics.topCells'), d.top_cells);
+  table(t('analytics.byNight'), d.by_date);
+  const hours = d.by_hour || [];
+  if (hours.length) {
+    const h = line(t('analytics.byHour'), true);
+    h.style.marginTop = '8px';
+    const max = Math.max(...hours.map((x) => x.n));
+    const pre = document.createElement('pre');
+    pre.style.margin = '4px 0';
+    pre.style.fontSize = '12px';
+    pre.textContent = hours
+      .map((x) => x.hour + ' ' + '█'.repeat(Math.max(1, Math.round(12 * x.n / max))) + ' ' + x.n)
+      .join('\n');
+    box.appendChild(pre);
+  }
+  document.getElementById('analyticsInfo').textContent =
+    String(d.generated_at_utc || '').slice(0, 19).replace('T', ' ') + ' UTC';
+}
+document.getElementById('analyticsDays').addEventListener('change', loadAnalytics);
+document.getElementById('analyticsRefresh').onclick = async () => {
+  await api('/api/analytics/refresh', {method: 'POST'});
+  loadAnalytics();
+};
+loadAnalytics();
+
+
 // ---- Extra cameras ----
 let _extraSeq = 0;
 document.getElementById('extraStart').onclick = async () => {

@@ -15,6 +15,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from meteortrack import __version__
+from meteortrack.analytics import AnalyticsDB
 from meteortrack.astronomy import night_info
 from meteortrack.camera import calibration, load_camera, save_camera
 from meteortrack.contracts import (
@@ -125,6 +126,7 @@ def create_app(
     snapshots_dir = Path(snapshots_dir)
     if store is None:
         store = EventStore(data_dir=data_dir, snapshots_dir=snapshots_dir)
+    analytics = AnalyticsDB(data_dir)
     broadcaster = broadcaster or WSBroadcaster()
     if camera_factory is None:
 
@@ -194,6 +196,7 @@ def create_app(
     app.state.snapshots_dir = snapshots_dir
     app.state.broadcaster = broadcaster
     app.state.cameras = camera_manager
+    app.state.analytics = analytics
     try:
         provider = resolve_provider("default")
     except Exception:
@@ -382,6 +385,15 @@ def create_app(
     @app.get("/api/sky")
     def sky() -> dict[str, Any]:
         return app.state.sky or {}
+
+    @app.get("/api/analytics/summary")
+    def analytics_summary(days: int = 30) -> dict[str, Any]:
+        return analytics.summary(days=days or None)
+
+    @app.post("/api/analytics/refresh")
+    def analytics_refresh() -> dict[str, Any]:
+        analytics.sync(force=True)
+        return analytics.summary(days=None)
 
     @app.get("/api/events")
     def events(limit: int = 100) -> dict[str, Any]:
