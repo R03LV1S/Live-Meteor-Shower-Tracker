@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from meteortrack.export import CSV_COLUMNS, events_csv, imo_report
+from meteortrack.export import CSV_COLUMNS, events_csv, imo_report, summary_markdown
 
 RECORDS = [
     {
@@ -64,6 +64,23 @@ def test_imo_report_strips_newlines() -> None:
     assert "Observer: bad name" in txt
 
 
+def test_summary_markdown() -> None:
+    txt = summary_markdown(
+        RECORDS,
+        date="2026-12-21",
+        version="1.0.0",
+        observer={"latitude": 51.5, "longitude": -0.1},
+        shower={"name": "Geminids", "code": "GEM", "zhr": 150},
+    )
+    assert "# Meteor night summary - 2026-12-21" in txt
+    assert "**Meteors:** 2" in txt
+    assert "| 03:00 | 2 |" in txt
+    assert "Geminids" in txt
+    assert "Observer: 51.5, -0.1" in txt
+    assert "## Confidence distribution" in txt
+    assert "## Hot cells" in txt
+
+
 def test_export_routes(tmp_path) -> None:
     from fastapi.testclient import TestClient
 
@@ -80,3 +97,7 @@ def test_export_routes(tmp_path) -> None:
     assert "IMO-STYLE" in r.text
     assert client.get("/api/export/events.csv?date=nope").status_code == 400
     assert client.get("/api/export/imo.txt?date=nope").status_code == 400
+    r = client.get("/api/export/summary.md?date=2026-12-21")
+    assert r.status_code == 200
+    assert "# Meteor night summary" in r.text
+    assert client.get("/api/export/summary.md?date=nope").status_code == 400

@@ -6,11 +6,11 @@ Planned features for astronomy users, grouped by effort. Status: **planned** unl
 
 1. **Event filters + saved views** *(done)* — filter history by confidence, status, grid cell; sort by time or confidence; remember the last view.
 2. **IMO-style report + CSV export** *(done)* — per-night CSV and an International Meteor Organization-style summary.
-3. **Session manifest** — store app version, MetDetPy commit, provider, resolution/FPS, mask hash, settings and sky conditions per run.
-4. **Meteor shower calendar + auto-tagging** — active shower shown on the dashboard and stored with each run.
+3. **Session manifest** *(done)* — store app version, MetDetPy commit, provider, mask hash, detection settings and active shower per run.
+4. **Meteor shower calendar + auto-tagging** *(done)* — active shower shown on the dashboard and stored with each run.
 5. **Moon / twilight / darkness panel** *(done)* — observer location, moon phase and rise/set, sunset/sunrise, astronomical darkness; optional auto-pause outside darkness.
-6. **Nightly summary report** — counts per hour, confidence histogram, hot-zone heatmap and best events as Markdown/PNG.
-7. **Audio / spoken alerts** — beep or speak the count on detection, with volume and quiet hours.
+6. **Nightly summary report** *(done)* — counts per hour, confidence histogram, hot cells and best events as Markdown.
+7. **Audio / spoken alerts** *(done)* — beep or speak the count on detection, with volume.
 
 ## Tier 2 — astronomy upgrades
 

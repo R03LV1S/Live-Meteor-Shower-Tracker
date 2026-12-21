@@ -614,6 +614,7 @@ function renderEvents(items, force = false) {
         for (const [label, url] of [
           ['CSV', '/api/export/events.csv?date=' + encodeURIComponent(d)],
           ['IMO', '/api/export/imo.txt?date=' + encodeURIComponent(d)],
+          ['MD', '/api/export/summary.md?date=' + encodeURIComponent(d)],
         ]) {
           const a = document.createElement('a');
           a.href = url;
@@ -910,7 +911,10 @@ function setPreviewCountText(ovText) {
   if (spt) spt.textContent = ovText;
   const m = String(ovText).match(/\d+$/);
   const n = m ? parseInt(m[0], 10) : null;
-  if (_lastPreviewCount !== null && n !== null && n > _lastPreviewCount) pulseAnimatedPreviews();
+  if (_lastPreviewCount !== null && n !== null && n > _lastPreviewCount) {
+    pulseAnimatedPreviews();
+    playAlert(ovText);
+  }
   _lastPreviewCount = n;
 }
 async function loadOverlayStyle() {
@@ -1272,7 +1276,69 @@ document.getElementById('obsSave').onclick = async () => {
   showToast(t('sky.locationSaved'), 'ok');
   loadSky();
 };
+async function loadShowers() {
+  const d = await api('/api/showers');
+  const el = document.getElementById('skyShowers');
+  if (!d || d.detail || !Array.isArray(d.active) || !d.active.length) {
+    el.textContent = '';
+    return;
+  }
+  el.textContent = '☄️ ' + t('sky.showers') + ': ' + d.active.slice(0, 4)
+    .map((s) => s.name + ' (' + s.code + ', ZHR ' + s.zhr + ')').join(' · ');
+}
 loadSky();
+loadShowers();
+
+// ---- Sound alerts ----
+const alertPrefsKey = 'meteortrack.alertPrefs';
+let alertPrefs = { enabled: false, mode: 'beep', volume: 0.5 };
+try { Object.assign(alertPrefs, JSON.parse(localStorage.getItem(alertPrefsKey) || '{}')); } catch {}
+function saveAlertPrefs() { try { localStorage.setItem(alertPrefsKey, JSON.stringify(alertPrefs)); } catch {} }
+function syncAlertControls() {
+  document.getElementById('alertSound').checked = !!alertPrefs.enabled;
+  document.getElementById('alertMode').value = alertPrefs.mode;
+  document.getElementById('alertVolume').value = alertPrefs.volume;
+}
+let _audioCtx = null;
+function playAlert(text) {
+  if (!alertPrefs.enabled) return;
+  if (alertPrefs.mode === 'speak' && 'speechSynthesis' in window) {
+    try {
+      const u = new SpeechSynthesisUtterance(text || '');
+      u.volume = Math.max(0, Math.min(1, alertPrefs.volume));
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    } catch {}
+    return;
+  }
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    _audioCtx = _audioCtx || new Ctx();
+    const osc = _audioCtx.createOscillator();
+    const gain = _audioCtx.createGain();
+    osc.frequency.value = 880;
+    gain.gain.value = Math.max(0, Math.min(1, alertPrefs.volume)) * 0.15;
+    osc.connect(gain);
+    gain.connect(_audioCtx.destination);
+    osc.start();
+    osc.stop(_audioCtx.currentTime + 0.14);
+  } catch {}
+}
+document.getElementById('alertSound').addEventListener('change', (ev) => {
+  alertPrefs.enabled = ev.target.checked;
+  saveAlertPrefs();
+  if (alertPrefs.enabled) playAlert(document.getElementById('countText').textContent);
+});
+document.getElementById('alertMode').addEventListener('change', (ev) => {
+  alertPrefs.mode = ev.target.value;
+  saveAlertPrefs();
+});
+document.getElementById('alertVolume').addEventListener('input', (ev) => {
+  alertPrefs.volume = parseFloat(ev.target.value);
+  saveAlertPrefs();
+});
+syncAlertControls();
 
 function connectWs() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';

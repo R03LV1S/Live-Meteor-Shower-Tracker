@@ -86,3 +86,7 @@ def test_sky_routes(tmp_path) -> None:
     assert r.status_code == 200
     assert r.json()["dark_hours"] > 0
     assert client.get("/api/astronomy/night?date=bad").status_code == 400
+    r = client.get("/api/showers?date=2026-08-12")
+    assert r.status_code == 200
+    assert any(s["code"] == "PER" for s in r.json()["active"])
+    assert client.get("/api/showers?date=bad").status_code == 400

@@ -72,6 +72,60 @@ def events_csv(records: list[dict[str, Any]], *, rows: int = 6, cols: int = 6) -
     return buf.getvalue()
 
 
+def summary_markdown(
+    records: list[dict[str, Any]],
+    *,
+    date: str,
+    version: str,
+    observer: dict[str, Any] | None = None,
+    night: dict[str, Any] | None = None,
+    shower: dict[str, Any] | None = None,
+) -> str:
+    """Markdown night summary: hourly counts, confidence histogram and hot cells."""
+    grid = compute_grid(records, rows=6, cols=6)
+    cells: dict[str, str] = grid.get("event_cells", {})
+    hours = Counter(str(r.get("occurred_at_utc") or "")[11:13] for r in records)
+    hours.pop("", None)
+    confs = [
+        float(r["confidence"]) for r in records if isinstance(r.get("confidence"), (int, float))
+    ]
+    buckets = [0] * 10
+    for c in confs:
+        buckets[min(9, max(0, int(c * 10)))] += 1
+    cell_counts = Counter(cells.get(str(r.get("event_id") or ""), "unlocated") for r in records)
+    statuses = Counter(str(r.get("status") or "detected") for r in records)
+
+    lines = [f"# Meteor night summary - {date}", "", f"Software: Live Meteor Shower Tracker {version}", ""]
+    if shower:
+        lines.append(f"Active shower: **{shower['name']}** ({shower['code']}, ZHR {shower['zhr']})")
+    if observer and observer.get("latitude") is not None:
+        lines.append(f"Observer: {observer['latitude']}, {observer['longitude']}")
+    if night:
+        moon = round(float(night.get("moon_illumination") or 0.0) * 100)
+        lines.append(
+            f"Darkness: {night.get('dark_start') or '-'} -> {night.get('dark_end') or '-'} "
+            f"({night.get('dark_hours') or '-'} h)"
+        )
+        lines.append(f"Moon: {moon}% illuminated")
+    lines += [
+        "",
+        f"**Meteors:** {len(records)}",
+        "**Status:** " + (", ".join(f"{k} {v}" for k, v in sorted(statuses.items())) or "-"),
+        "",
+        "## Counts per hour (UTC)",
+        "",
+        "| Hour | Meteors |",
+        "| --- | --- |",
+    ]
+    lines += [f"| {h}:00 | {n} |" for h, n in sorted(hours.items())] or ["| - | - |"]
+    lines += ["", "## Confidence distribution", "", "| Confidence | Meteors |", "| --- | --- |"]
+    for i, n in enumerate(buckets):
+        lines.append(f"| {i / 10:.1f}-{(i + 1) / 10:.1f} | {n} |")
+    lines += ["", "## Hot cells", "", "| Cell | Meteors |", "| --- | --- |"]
+    lines += [f"| {c} | {n} |" for c, n in cell_counts.most_common(10)] or ["| - | - |"]
+    return "\n".join(lines) + "\n"
+
+
 def _clean_line(value: str, limit: int = 120) -> str:
     return " ".join(str(value or "").split())[:limit]
 

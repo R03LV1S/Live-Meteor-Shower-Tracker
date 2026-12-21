@@ -102,6 +102,7 @@ If it shows an error, check: Is FFmpeg installed? Is the path or address correct
 - Manual fixes: **-1 / +1**, **Set Starting Number**, **Reset**.
 - The count is also saved to `data/meteor_count.txt`.
 - Use the filter row above the table to narrow events by confidence, status, or grid cell, and to sort by time or confidence. Your last view is remembered.
+- Sound alerts (in the Counter card) can beep or speak the count when a meteor is detected. Volume is adjustable and the setting is remembered.
 
 Click **Stop** when you are done, then close the terminal window.
 
@@ -136,6 +137,9 @@ In the **Sky & darkness** card, enter your latitude and longitude once and click
 - sunset and sunrise
 - moon illumination, moonrise, and moonset
 - the astronomical-darkness window and how many dark hours you get
+- the meteor showers active tonight, with their peak zenithal hourly rate (ZHR)
+
+Tick **Pause outside darkness** if you want capture to stop automatically when the sky is not fully dark and start again at dusk.
 
 ### 7. Exports for each night
 
@@ -143,6 +147,9 @@ In **Events / history**, every date header has **CSV** and **IMO** links beside 
 
 - **CSV** opens a spreadsheet-friendly file with one row per event (time, run, grid cell, confidence, status, clip and snapshot paths).
 - **IMO** downloads an International Meteor Organization-style text summary of the night, ready to paste into an observing log.
+- **MD** downloads a Markdown night summary with counts per hour, a confidence histogram, hot cells, moon/darkness info, and the active shower.
+
+Each run folder also contains a `manifest.json` with the app version, provider, detection settings, mask hash, and active shower (plus the MetDetPy commit when it can be read from the checkout). That makes a session reproducible and easier to report.
 
 ## Clips and highlights
 

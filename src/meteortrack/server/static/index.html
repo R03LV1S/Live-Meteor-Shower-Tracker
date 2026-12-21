@@ -61,6 +61,15 @@
         <button id="saveConfig" class="secondary" data-i18n="counter.save">Save</button>
       </div>
       <div class="muted" style="font-size:12px"><span data-i18n="counter.counterFile">Counter file:</span> <code>data/meteor_count.txt</code> <span class="help" tabindex="0" role="note" data-i18n-tip="tip.counterFile" data-tip="A plain text file with the current count, so other apps (like an OBS text source) can read it.">?</span></div>
+      <div class="row">
+        <label><input type="checkbox" id="alertSound" /> <span data-i18n="alerts.sound">Sound alerts</span></label>
+        <select id="alertMode">
+          <option value="beep" data-i18n="alerts.beep">Beep</option>
+          <option value="speak" data-i18n="alerts.speak">Speak count</option>
+        </select>
+        <label data-i18n="alerts.volume">Volume</label>
+        <input id="alertVolume" type="range" min="0" max="1" step="0.05" value="0.5" style="width:90px" />
+      </div>
       <h3 data-i18n="counter.preview">Overlay preview</h3>
       <div id="overlayPreview" class="overlay-preview"><span id="overlayText" class="overlay-preview-text">Meteor#0</span></div>
     </section>
@@ -145,6 +154,7 @@
         <button id="obsSave" class="secondary" data-i18n="counter.save">Save</button>
         <label><input type="checkbox" id="obsAutoPause" /> <span data-i18n="sky.autoPause">Pause outside darkness</span></label>
       </div>
+      <div class="muted" id="skyShowers" style="font-size:13px;margin-top:6px"></div>
       <p class="muted" id="skyNoLocation" data-i18n="sky.noLocation" style="font-size:12px">Set your latitude and longitude to see tonight's sky.</p>
       <div id="skyPanel" hidden>
         <div class="row" style="font-size:13px;gap:16px;">

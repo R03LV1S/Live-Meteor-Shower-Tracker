@@ -25,7 +25,7 @@ from meteortrack.contracts import (
 from meteortrack.darkness_guard import DarknessGuard
 from meteortrack.detection_grid import compute_grid
 from meteortrack.events.store import EventStore
-from meteortrack.export import events_csv, imo_report
+from meteortrack.export import events_csv, imo_report, summary_markdown
 from meteortrack.highlights import (
     _safe_export_name,
     _valid_date,
@@ -35,12 +35,14 @@ from meteortrack.highlights import (
 )
 from meteortrack.ingest.devices import list_devices
 from meteortrack.ingest.supervisor import StreamSupervisor
+from meteortrack.manifest import build_manifest, write_manifest
 from meteortrack.observer import load_observer, save_observer
 from meteortrack.overlay_style import load_style, save_style
 from meteortrack.profiles import delete_profile, load_profiles, save_profile
 from meteortrack.redaction import redact_url
 from meteortrack.runtime.providers import resolve_provider
 from meteortrack.server.broadcaster import WSBroadcaster
+from meteortrack.showers import active_showers, best_shower
 
 logger = logging.getLogger(__name__)
 
@@ -351,6 +353,33 @@ def create_app(
             headers={"Content-Disposition": f'attachment; filename="imo-report-{day}.txt"'},
         )
 
+    @app.get("/api/export/summary.md")
+    def export_summary(date: str | None = None) -> Response:
+        if date is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+            raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
+        day = date or datetime.now(UTC).strftime("%Y-%m-%d")
+        day_date = datetime.strptime(day, "%Y-%m-%d").date()
+        obs = load_observer(app.state.data_dir)
+        night = None
+        if obs.get("latitude") is not None and obs.get("longitude") is not None:
+            try:
+                night = night_info(day_date, float(obs["latitude"]), float(obs["longitude"]))
+            except Exception:
+                night = None
+        body = summary_markdown(
+            store.records_for_date(date),
+            date=day,
+            version=__version__,
+            observer=obs,
+            night=night,
+            shower=best_shower(day_date),
+        )
+        return Response(
+            content=body,
+            media_type="text/markdown",
+            headers={"Content-Disposition": f'attachment; filename="meteor-summary-{day}.md"'},
+        )
+
     @app.delete("/api/history")
     async def history_clear() -> dict[str, Any]:
         c = store.clear_history()
@@ -443,6 +472,18 @@ def create_app(
             except ValueError as e:
                 raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD") from e
         return night_info(day, float(lat), float(lon))
+
+    @app.get("/api/showers")
+    def showers(date: str | None = None) -> dict[str, Any]:
+        if date is None:
+            day = (datetime.now(UTC) - timedelta(hours=12)).date()
+        else:
+            try:
+                day = datetime.strptime(date, "%Y-%m-%d").date()
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD") from e
+        active = active_showers(day)
+        return {"date": day.isoformat(), "active": active, "best": active[0] if active else None}
 
     @app.get("/api/detection_grid")
     def detection_grid(rows: int = 6, cols: int = 6) -> dict[str, Any]:
@@ -684,6 +725,24 @@ def create_app(
         run_id = store.begin_run()
         supervisor.snapshots_dir = str(store.current_snapshots_dir())
         supervisor.clips_dir = str(store.current_clips_dir())
+        try:
+            run_date, rid = store.current_run or ("", run_id)
+            try:
+                provider_info = resolve_provider(config.provider).model_dump(mode="json")
+            except Exception:
+                provider_info = {"requested": config.provider, "selected": None}
+            manifest = build_manifest(
+                run_id=rid,
+                date=run_date,
+                config=config,
+                provider=provider_info,
+                mask_path=mask_path if mask_path.is_file() else None,
+                repo_root=Path(__file__).resolve().parents[3],
+                shower=best_shower(datetime.now(UTC).date()),
+            )
+            write_manifest(Path(app.state.data_dir) / "history" / run_date / rid, manifest)
+        except Exception:
+            logger.warning("could not write session manifest", exc_info=True)
         await asyncio.to_thread(supervisor.start, config)
         guard = getattr(app.state, "darkness_guard", None)
         if guard is not None:
