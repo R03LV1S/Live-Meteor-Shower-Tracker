@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from meteortrack import __version__
 from meteortrack.analytics import AnalyticsDB
 from meteortrack.astronomy import night_info
+from meteortrack.auth import CONTROL, AccessControl
 from meteortrack.camera import calibration, load_camera, save_camera
 from meteortrack.contracts import (
     HealthStatus,
@@ -57,6 +58,18 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 # Local-only control plane: reject DNS-rebinding / cross-origin requests.
 _LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+# Static shell pages that must load before a token can be entered.
+_PUBLIC_PATHS = {
+    "/",
+    "/index.html",
+    "/app.js",
+    "/styles.css",
+    "/i18n.json",
+    "/overlay",
+    "/overlay.html",
+    "/favicon.ico",
+}
 
 
 def _host_of(host_header: str) -> str:
@@ -122,6 +135,8 @@ def create_app(
     initial_source: str | None = None,
     initial_source_type: str | None = None,
     camera_factory: Callable[[], Any] | None = None,
+    control_token: str | None = None,
+    viewer_token: str | None = None,
 ) -> FastAPI:
     data_dir = Path(data_dir)
     snapshots_dir = Path(snapshots_dir)
@@ -129,6 +144,7 @@ def create_app(
         store = EventStore(data_dir=data_dir, snapshots_dir=snapshots_dir)
     analytics = AnalyticsDB(data_dir)
     broadcaster = broadcaster or WSBroadcaster()
+    access = AccessControl(control_token=control_token, viewer_token=viewer_token)
     if camera_factory is None:
 
         def camera_factory() -> StreamSupervisor:
@@ -182,13 +198,28 @@ def create_app(
     app = FastAPI(title="Live Meteor Shower Tracker", version=__version__, lifespan=lifespan)
 
     @app.middleware("http")
-    async def _local_guard(request: Request, call_next):
+    async def _access_guard(request: Request, call_next):
         # Defense against DNS rebinding / cross-site control of the local API.
-        if not _is_local_host(request.headers.get("host", "")):
+        # Remote hosts are only allowed once token access is enabled.
+        if not _is_local_host(request.headers.get("host", "")) and not access.enabled:
             return JSONResponse(status_code=403, content={"detail": "forbidden host"})
         origin = request.headers.get("origin")
-        if origin and not _is_local_origin(origin):
+        if origin and not _is_local_origin(origin) and not access.enabled:
             return JSONResponse(status_code=403, content={"detail": "forbidden origin"})
+        if access.enabled:
+            public = request.method in ("GET", "HEAD") and request.url.path in _PUBLIC_PATHS
+            if not public:
+                role = access.role_for_http(
+                    request.headers, request.query_params.get("token")
+                )
+                if role is None:
+                    return JSONResponse(
+                        status_code=401,
+                        content={"detail": "access token required"},
+                        headers={"WWW-Authenticate": "Bearer"},
+                    )
+                if role != CONTROL and request.method not in ("GET", "HEAD", "OPTIONS"):
+                    return JSONResponse(status_code=403, content={"detail": "read-only access"})
         return await call_next(request)
 
     app.state.store = store
@@ -320,12 +351,17 @@ def create_app(
 
     @app.websocket("/ws/overlay")
     async def ws_overlay(ws: WebSocket) -> None:
-        # HTTP middleware does not cover WebSocket scopes; enforce the same local-only policy.
-        if not _is_local_host(ws.headers.get("host", "")):
+        # HTTP middleware does not cover WebSocket scopes; enforce the same policy.
+        if not _is_local_host(ws.headers.get("host", "")) and not access.enabled:
             await ws.close(code=1008)
             return
         origin = ws.headers.get("origin")
-        if origin and not _is_local_origin(origin):
+        if origin and not _is_local_origin(origin) and not access.enabled:
+            await ws.close(code=1008)
+            return
+        if access.enabled and access.role_for_http(
+            ws.headers, ws.query_params.get("token")
+        ) is None:
             await ws.close(code=1008)
             return
         await ws.accept()
@@ -989,14 +1025,19 @@ def create_app(
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket) -> None:
-        # HTTP middleware does not cover WebSocket scopes; enforce the same local-only policy.
-        if not _is_local_host(ws.headers.get("host", "")):
+        # HTTP middleware does not cover WebSocket scopes; enforce the same policy.
+        if not _is_local_host(ws.headers.get("host", "")) and not access.enabled:
             await ws.close(code=1008)
             return
         origin = ws.headers.get("origin")
-        if origin and not _is_local_origin(origin):
+        if origin and not _is_local_origin(origin) and not access.enabled:
             await ws.close(code=1008)
             return
+        if access.enabled:
+            role = access.role_for_http(ws.headers, ws.query_params.get("token"))
+            if role != CONTROL:
+                await ws.close(code=1008)
+                return
         await ws.accept()
         broadcaster.clients.add(ws)
         try:
@@ -1033,6 +1074,8 @@ def create_overlay_only_app(
     snapshots_dir: str | Path = "snapshots",
     store: EventStore | None = None,
     broadcaster: WSBroadcaster | None = None,
+    control_token: str | None = None,
+    viewer_token: str | None = None,
 ) -> FastAPI:
     return create_app(
         data_dir=data_dir,
@@ -1040,4 +1083,6 @@ def create_overlay_only_app(
         overlay_only=True,
         store=store,
         broadcaster=broadcaster,
+        control_token=control_token,
+        viewer_token=viewer_token,
     )

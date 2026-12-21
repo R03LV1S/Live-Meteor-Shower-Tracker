@@ -1,6 +1,14 @@
-const overlayUrl = location.origin + '/overlay';
+let ACCESS_TOKEN = '';
+try { ACCESS_TOKEN = localStorage.getItem('meteortrack.token') || ''; } catch {}
+const overlayUrl = location.origin + '/overlay' + (ACCESS_TOKEN ? '?token=' + encodeURIComponent(ACCESS_TOKEN) : '');
 document.getElementById('overlayUrl').textContent = overlayUrl;
 document.getElementById('copyOverlay').onclick = async () => { try { await navigator.clipboard.writeText(overlayUrl); } catch {} };
+document.getElementById('accessToken').value = ACCESS_TOKEN;
+document.getElementById('accessTokenSave').onclick = () => {
+  ACCESS_TOKEN = document.getElementById('accessToken').value.trim();
+  try { localStorage.setItem('meteortrack.token', ACCESS_TOKEN); } catch {}
+  location.reload();
+};
 
 function showToast(msg, kind) {
   const wrap = document.getElementById('toast');
@@ -297,7 +305,9 @@ function openLightbox(e, mode = 'snapshot') {
 
 async function api(path, opts) {
   const o = opts || {};
-  const r = await fetch(path, Object.assign({headers:{'Content-Type':'application/json'}}, o));
+  const headers = Object.assign({'Content-Type':'application/json'}, o.headers || {});
+  if (ACCESS_TOKEN) headers['Authorization'] = 'Bearer ' + ACCESS_TOKEN;
+  const r = await fetch(path, Object.assign({}, o, {headers}));
   const t = await r.text();
   try { return JSON.parse(t); } catch { return { raw: t }; }
 }
@@ -1590,7 +1600,7 @@ syncAlertControls();
 
 function connectWs() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const ws = new WebSocket(proto + '://' + location.host + '/ws');
+  const ws = new WebSocket(proto + '://' + location.host + '/ws' + (ACCESS_TOKEN ? '?token=' + encodeURIComponent(ACCESS_TOKEN) : ''));
   ws.onmessage = () => refresh();
   ws.onclose = () => setTimeout(connectWs, 1000);
   ws.onerror = () => { try { ws.close(); } catch {} };

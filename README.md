@@ -231,6 +231,32 @@ The result shows `h` (estimated altitude), `Δ` (miss distance between the two s
 | No detections | Point the camera at more open sky, lower **Confidence** a little (for example 0.3), and keep lights and roofs out of the frame. |
 | Count keeps going up on trees/roofs | Click **Reject** on the false events, or use the **Exclusion mask** card: load a snapshot, paint the busy areas, **Save mask**. It applies live within about 1 second, with no restart. |
 
+## Remote access (another computer, phone, or OBS on the LAN)
+
+By default the app only listens on `127.0.0.1`. To reach it from another device:
+
+```bash
+uv run meteor-track --host 0.0.0.0 \
+  --control-token "<long random control secret>" \
+  --viewer-token "<long random viewer secret>"
+```
+
+Or set `LMST_CONTROL_TOKEN` / `LMST_VIEWER_TOKEN`. The app refuses to bind a non-local host without a control token.
+
+- Open `http://<this-computer-ip>:8765`, paste a token into **Access token** in the header, and click **Use**.
+- **Control token** = full access. **Viewer token** = read-only (no start/stop, no settings changes).
+- For the OBS overlay, copy the **Overlay URL** (it includes the token) into your Browser Source. Use the viewer token there when possible.
+- Tokens stay in memory only; they are never written to disk.
+
+Optional TLS (HTTPS/WSS):
+
+```bash
+uv run meteor-track --host 0.0.0.0 --control-token "..." \
+  --tls-cert cert.pem --tls-key key.pem
+```
+
+Without TLS, tokens travel unencrypted over the network. Use it on a trusted LAN, or add TLS.
+
 ## Development
 
 ```bash

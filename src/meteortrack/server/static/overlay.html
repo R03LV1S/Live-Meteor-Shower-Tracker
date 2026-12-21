@@ -32,6 +32,8 @@
     if (params.get('font')) paramOverrides.font = params.get('font');
     if (params.get('glow_level')) paramOverrides.glow_level = params.get('glow_level');
     if (params.get('animate') !== null) paramOverrides.animate = params.get('animate') !== '0';
+    const TOKEN = params.get('token') || '';
+    const authQuery = TOKEN ? '?token=' + encodeURIComponent(TOKEN) : '';
     const testMode = (params.get('test') ?? '') === '1';
     const el = document.getElementById('counter');
     const wrap = document.getElementById('wrap');
@@ -120,11 +122,11 @@
 
     async function loadInitial() {
       try {
-        const sr = await fetch('/api/overlay/style');
+        const sr = await fetch('/api/overlay/style' + authQuery);
         applyStyle(Object.assign(await sr.json(), paramOverrides));
       } catch {}
       try {
-        const r = await fetch('/api/overlay/state');
+        const r = await fetch('/api/overlay/state' + authQuery);
         const j = await r.json();
         if (templateOverride) applyTemplate(templateOverride, j.count);
         else renderText(j.text ?? ('Meteor#' + (j.count ?? 0)), j.count);
@@ -133,7 +135,7 @@
 
     function connect() {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      const ws = new WebSocket(`${proto}://${location.host}/ws/overlay`);
+      const ws = new WebSocket(`${proto}://${location.host}/ws/overlay${authQuery}`);
       ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data);
