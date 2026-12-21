@@ -190,6 +190,16 @@ In **Events / history**, each date has an **Export highlights** button. It joins
 
 The **Season stats** card (Mask & Map tab) builds a local SQLite index of your run history and shows totals, nights, meteors per night, counts by type, top showers, top cells, and an hour histogram. Choose 7/30/90 days or All. **Refresh** reindexes immediately; otherwise it updates automatically every 20 seconds.
 
+## Triangulating two cameras
+
+If you run cameras at two different places, you can estimate a meteor's altitude. In **Mask & Map → Triangulation**:
+
+1. Paste the two event IDs (one from each camera).
+2. For each camera, enter its latitude, longitude, altitude, the azimuth and centre altitude it was pointed at, and its field of view.
+3. Click **Compute**.
+
+The result shows `h` (estimated altitude), `Δ` (miss distance between the two sight lines), `B` (camera baseline), `∠` (convergence angle) and `L` (track length). A small miss distance and a large convergence angle mean a better estimate.
+
 ## Dashboard words, explained
 
 | Word | What it means |

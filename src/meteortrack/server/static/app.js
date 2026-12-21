@@ -1453,6 +1453,36 @@ document.getElementById('analyticsRefresh').onclick = async () => {
 loadAnalytics();
 
 
+// ---- Triangulation ----
+document.getElementById('triCompute').onclick = async () => {
+  const num = (id) => parseFloat(document.getElementById(id).value);
+  const cam = (s) => ({
+    latitude: num('tri' + s + 'Lat'),
+    longitude: num('tri' + s + 'Lon'),
+    altitude_m: num('tri' + s + 'Alt') || 0,
+    azimuth_deg: num('tri' + s + 'Az'),
+    center_altitude_deg: num('tri' + s + 'CenterAlt'),
+    fov_width_deg: num('tri' + s + 'FovW') || 60,
+    fov_height_deg: num('tri' + s + 'FovH') || 40,
+  });
+  const payload = {
+    event_a: document.getElementById('triEventA').value.trim(),
+    event_b: document.getElementById('triEventB').value.trim(),
+    camera_a: cam('A'),
+    camera_b: cam('B'),
+  };
+  const el = document.getElementById('triResult');
+  if (!payload.event_a || !payload.event_b) { el.textContent = t('tri.hint'); return; }
+  const r = await api('/api/triangulate', {method:'POST', body: JSON.stringify(payload)});
+  if (r && r.detail) { el.textContent = '⚠ ' + r.detail; return; }
+  el.textContent =
+    'h ' + (r.start.altitude_m / 1000).toFixed(1) + ' km' +
+    ' · Δ ' + (r.start.miss_distance_m / 1000).toFixed(2) + ' km' +
+    ' · B ' + (r.start.baseline_m / 1000).toFixed(1) + ' km' +
+    ' · ∠ ' + r.start.convergence_angle_deg + '°' +
+    ' · L ' + (r.track_length_km ?? '—') + ' km';
+};
+
 // ---- Extra cameras ----
 let _extraSeq = 0;
 document.getElementById('extraStart').onclick = async () => {

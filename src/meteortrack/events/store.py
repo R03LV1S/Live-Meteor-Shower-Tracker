@@ -279,6 +279,19 @@ class EventStore:
         with self._lock:
             return self._read_target(path)
 
+    def get_record(self, event_id: str) -> dict[str, Any] | None:
+        """Find one raw event record by id across all runs."""
+        with self._lock:
+            for path in self._all_event_paths():
+                for rec in self._read_target(path):
+                    if rec.get("event_id") == event_id:
+                        row = dict(rec)
+                        row["_run"] = (
+                            path.parent.name if path.parent != self.data_dir else "legacy"
+                        )
+                        return row
+        return None
+
     def _delete_snapshot_file(self, rec: dict[str, Any]) -> None:
         sp = rec.get("snapshot_path")
         if not sp:

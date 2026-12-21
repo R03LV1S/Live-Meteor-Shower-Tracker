@@ -48,6 +48,7 @@ from meteortrack.redaction import redact_url
 from meteortrack.runtime.providers import resolve_provider
 from meteortrack.server.broadcaster import WSBroadcaster
 from meteortrack.showers import active_showers, best_shower
+from meteortrack.triangulation import TriangulationRequest, triangulate_events
 from meteortrack.zhr import estimate_for_records
 
 logger = logging.getLogger(__name__)
@@ -894,6 +895,17 @@ def create_app(
     @app.get("/api/cameras")
     def cameras_list() -> dict[str, Any]:
         return {"items": camera_manager.list()}
+
+    @app.post("/api/triangulate")
+    def triangulate(payload: TriangulationRequest) -> dict[str, Any]:
+        rec_a = store.get_record(payload.event_a)
+        rec_b = store.get_record(payload.event_b)
+        if rec_a is None or rec_b is None:
+            raise HTTPException(status_code=404, detail="event not found")
+        try:
+            return triangulate_events(rec_a, rec_b, payload.camera_a, payload.camera_b)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
 
     @app.post("/api/cameras/start")
     async def cameras_start(payload: dict[str, Any]) -> dict[str, Any]:

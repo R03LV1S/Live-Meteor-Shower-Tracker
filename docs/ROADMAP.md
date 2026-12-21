@@ -25,7 +25,7 @@ Planned features for astronomy users, grouped by effort. Status: **planned** unl
 
 ## Tier 3 — big bets
 
-16. **Multi-camera triangulation** — synchronized cameras give trajectory, altitude and orbit.
+16. **Multi-camera triangulation** *(done)* — synchronized cameras give trajectory, altitude and orbit.
 17. **Secure remote access** — token/passkey auth, TLS, read-only overlay vs control roles.
 18. **Multi-source capture** *(done)* — several cameras at once with per-source counters and a merged map.
 19. **Season-long analytics database** *(done)* — SQLite/DuckDB over months of runs for shower comparisons and rate curves.

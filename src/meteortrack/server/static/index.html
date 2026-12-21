@@ -326,6 +326,45 @@
     </section>
 
     <section class="card full-span" data-tab-group="maskmap">
+      <h2 data-i18n="tri.title">Triangulation</h2>
+      <p class="muted" style="font-size:12px" data-i18n="tri.hint">Pair two synchronized detections from cameras at different places. Enter each camera's position and pointing.</p>
+      <div class="row">
+        <label data-i18n="tri.eventA">Event A</label>
+        <input id="triEventA" style="width:170px" />
+        <label data-i18n="tri.eventB">Event B</label>
+        <input id="triEventB" style="width:170px" />
+      </div>
+      <details class="adv-box" open>
+        <summary data-i18n="tri.cameraA">Camera A</summary>
+        <div class="row">
+          <label data-i18n="sky.latitude">Latitude</label><input id="triALat" type="number" min="-90" max="90" step="0.0001" style="width:100px" />
+          <label data-i18n="sky.longitude">Longitude</label><input id="triALon" type="number" min="-180" max="180" step="0.0001" style="width:100px" />
+          <label data-i18n="tri.altM">Altitude (m)</label><input id="triAAlt" type="number" step="1" value="0" style="width:90px" />
+          <label data-i18n="tri.azimuth">Azimuth°</label><input id="triAAz" type="number" min="0" max="360" step="0.1" style="width:90px" />
+          <label data-i18n="tri.centerAlt">Center alt°</label><input id="triACenterAlt" type="number" min="-10" max="90" step="0.1" style="width:90px" />
+          <label data-i18n="tri.fovW">FOV W°</label><input id="triAFovW" type="number" min="1" max="180" step="0.1" value="60" style="width:80px" />
+          <label data-i18n="tri.fovH">FOV H°</label><input id="triAFovH" type="number" min="1" max="180" step="0.1" value="40" style="width:80px" />
+        </div>
+      </details>
+      <details class="adv-box">
+        <summary data-i18n="tri.cameraB">Camera B</summary>
+        <div class="row">
+          <label data-i18n="sky.latitude">Latitude</label><input id="triBLat" type="number" min="-90" max="90" step="0.0001" style="width:100px" />
+          <label data-i18n="sky.longitude">Longitude</label><input id="triBLon" type="number" min="-180" max="180" step="0.0001" style="width:100px" />
+          <label data-i18n="tri.altM">Altitude (m)</label><input id="triBAlt" type="number" step="1" value="0" style="width:90px" />
+          <label data-i18n="tri.azimuth">Azimuth°</label><input id="triBAz" type="number" min="0" max="360" step="0.1" style="width:90px" />
+          <label data-i18n="tri.centerAlt">Center alt°</label><input id="triBCenterAlt" type="number" min="-10" max="90" step="0.1" style="width:90px" />
+          <label data-i18n="tri.fovW">FOV W°</label><input id="triBFovW" type="number" min="1" max="180" step="0.1" value="60" style="width:80px" />
+          <label data-i18n="tri.fovH">FOV H°</label><input id="triBFovH" type="number" min="1" max="180" step="0.1" value="40" style="width:80px" />
+        </div>
+      </details>
+      <div class="row">
+        <button id="triCompute" data-i18n="tri.compute">Compute</button>
+        <span id="triResult" class="muted" style="font-size:13px"></span>
+      </div>
+    </section>
+
+    <section class="card full-span" data-tab-group="maskmap">
       <h2 data-i18n="analytics.title">Season stats</h2>
       <div class="row">
         <label data-i18n="analytics.days">Days</label>
