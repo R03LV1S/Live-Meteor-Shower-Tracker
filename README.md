@@ -14,17 +14,15 @@ It runs on your own computer. Nothing is uploaded anywhere.
 
 ## Install and start
 
-Pick your operating system. Follow only those steps.
-
 ### Windows
 
 1. On this page, click the green **Code** button (top right of the file list), then click **Download ZIP**.
 2. Find the ZIP in your Downloads folder. Right-click it and click **Extract All...**, then **Extract**. Click the "show folder once completed" checkbox to automatically open the folder once completed.
 3. Open the extracted folder and Double-click **`run.bat`**.
-4. A black command window will open. Wait. The first time, a black window downloads a few hundred MB. This can take several minutes. **Leave the black window open** - if you close it, the tracker stops. When it asks to put a shortcut on your desktop type Y for yes and press enter.
+4. The first time, a black window (command window) downloads a few hundred MB files. This can take several minutes. **Leave the black window open** - if you close it, the tracker stops. When it asks to put a shortcut on your desktop type Y for yes and press enter. You can also manually create a shortcut by right-clicking run.bat and sending it to your desktop, then you can rename the shortcut to Meteor Shower Tracker or whatever you want.
 5. When setup finishes, your web browser opens by itself at `http://127.0.0.1:8765`. if it does not automatically open your browser, copy the URL and paste it manually.
 
-Done. You should see the dashboard with a big counter that says `Meteor#0`.
+When it finishes the setup installation you should see a browser window with the Live Meteor Shower Tracker dashboard with a big counter that says `Meteor#0`.
 
 ### macOS
 
