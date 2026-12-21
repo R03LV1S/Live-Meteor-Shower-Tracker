@@ -112,6 +112,8 @@
         <span class="help" tabindex="0" role="note" data-i18n-tip="source.clipQualityTip" data-tip="Low = working-resolution clips (cheap, for verifying counts). 2K / 4K = source-resolution frames capped at 1440p/2160p (never upscaled) for sharp highlight edits. Detection speed is unaffected.">?</span>
         <label><input type="checkbox" id="saveFits" /> <span data-i18n="source.saveFits">Save FITS frames</span></label>
         <span class="help" tabindex="0" role="note" data-i18n-tip="source.saveFitsTip" data-tip="Also saves the raw frames around each detection as FITS files, for astrometry and photometry. Uses more disk space.">?</span>
+        <label><input type="checkbox" id="stabilize" /> <span data-i18n="source.stabilize">Stabilize frames</span></label>
+        <span class="help" tabindex="0" role="note" data-i18n-tip="source.stabilizeTip" data-tip="Aligns each frame to the previous one (star matching) before detection. Helps with drifting or shaky mounts; Motion guard still catches sudden shakes.">?</span>
         <button id="startBtn" data-i18n="source.start">Start</button>
         <button id="stopBtn" class="danger" data-i18n="source.stop">Stop</button>
       </div>
@@ -156,6 +158,8 @@
         <button id="obsSave" class="secondary" data-i18n="counter.save">Save</button>
         <label><input type="checkbox" id="obsAutoPause" /> <span data-i18n="sky.autoPause">Pause outside darkness</span></label>
         <label><input type="checkbox" id="obsPauseClouds" /> <span data-i18n="sky.pauseClouds">Pause when cloudy</span></label>
+        <label data-i18n="sky.limitingMag">Limiting mag</label>
+        <input id="obsLimMag" type="number" min="0" max="8" step="0.1" style="width:80px" />
       </div>
       <div class="muted" id="skyShowers" style="font-size:13px;margin-top:6px"></div>
       <div class="muted" id="skyQuality" style="font-size:13px;margin-top:6px"></div>
@@ -172,6 +176,7 @@
           <span>🌌 <span data-i18n="sky.darkStart">Darkness starts</span>: <b id="skyDarkStart">-</b></span>
           <span>🌌 <span data-i18n="sky.darkEnd">Darkness ends</span>: <b id="skyDarkEnd">-</b></span>
           <span>⏱️ <span data-i18n="sky.darkHours">Dark hours</span>: <b id="skyDarkHours">-</b></span>
+          <span>☄️ ZHR: <b id="skyZhr">-</b></span>
         </div>
       </div>
     </section>

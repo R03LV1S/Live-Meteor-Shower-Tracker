@@ -144,6 +144,8 @@ Tick **Pause outside darkness** if you want capture to stop automatically when t
 
 While a stream is running, the card also shows **live sky quality** from the camera frames: background level, star count, a clear/cloudy/dawn status, and an SQM-like number. That number is a relative proxy, not a calibrated mag/arcsecÂ² reading. Tick **Pause when cloudy** to stop capture after about 3 minutes of clouds; it retries every 15 minutes.
 
+If you enter a **Limiting mag** (your naked-eye limit) the card also estimates **ZHR** (Zenithal Hourly Rate) for the active shower, using the radiant altitude at your location.
+
 ### 7. Exports for each night
 
 In **Events / history**, every date header has **CSV** and **IMO** links beside the highlights export:
@@ -151,6 +153,7 @@ In **Events / history**, every date header has **CSV** and **IMO** links beside 
 - **CSV** opens a spreadsheet-friendly file with one row per event (time, run, grid cell, confidence, status, class, streak physics, clip and snapshot paths).
 - **IMO** downloads an International Meteor Organization-style text summary of the night, ready to paste into an observing log.
 - **MD** downloads a Markdown night summary with counts per hour, a confidence histogram, hot cells, moon/darkness info, and the active shower.
+- **GMN** downloads a zip with that night's FITS frames, run manifests, and an FTPdetectinfo-style index for Global Meteor Network-style analysis. It is an analysis bundle, not an official RMS submission (the FITS frames carry no WCS solution).
 
 Each run folder also contains a `manifest.json` with the app version, provider, detection settings, mask hash, and active shower (plus the MetDetPy commit when it can be read from the checkout). That makes a session reproducible and easier to report.
 
@@ -166,6 +169,8 @@ Every detection also saves a short clip (~1 second before and after). Click **â–
 Detection speed is the same for all three.
 
 Tick **Save FITS frames** on the Source card to also write the raw frames around each detection as FITS files (with event metadata) under the run folder's `fits/` directory. The newest 2000 files are kept. FITS is the format astronomy tools expect for further analysis.
+
+Tick **Stabilize frames** to align each frame to the previous one (star matching) before detection. It helps with drifting or shaky mounts, and Motion guard still catches sudden shakes when alignment fails.
 
 ### Camera calibration (field of view)
 

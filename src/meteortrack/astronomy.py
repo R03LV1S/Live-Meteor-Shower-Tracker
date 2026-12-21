@@ -107,6 +107,19 @@ def is_astronomically_dark(dt: datetime, lat: float, lon: float) -> bool:
     return sun_altitude(dt, lat, lon) <= _ASTRO
 
 
+def equatorial_altitude(
+    dt: datetime, ra_deg: float, dec_deg: float, lat: float, lon: float
+) -> float:
+    """Altitude in degrees of a fixed equatorial position (radiant, star, ...)."""
+    jd = _jd(dt)
+    gmst = (280.46061837 + 360.98564736629 * (jd - _J2000)) % 360.0
+    hour_angle = (gmst + lon - ra_deg) * _DEG
+    sin_alt = math.sin(lat * _DEG) * math.sin(dec_deg * _DEG) + math.cos(lat * _DEG) * math.cos(
+        dec_deg * _DEG
+    ) * math.cos(hour_angle)
+    return math.degrees(math.asin(max(-1.0, min(1.0, sin_alt))))
+
+
 def _moon_equatorial(dt: datetime) -> tuple[float, float, float]:
     """Low-precision Moon: (RA degrees, Dec degrees, illuminated fraction 0..1)."""
     d = _jd(dt) - _J2000

@@ -628,6 +628,7 @@ function renderEvents(items, force = false) {
           ['CSV', '/api/export/events.csv?date=' + encodeURIComponent(d)],
           ['IMO', '/api/export/imo.txt?date=' + encodeURIComponent(d)],
           ['MD', '/api/export/summary.md?date=' + encodeURIComponent(d)],
+          ['GMN', '/api/export/gmn/' + encodeURIComponent(d)],
         ]) {
           const a = document.createElement('a');
           a.href = url;
@@ -1202,7 +1203,7 @@ document.addEventListener('drop', (ev) => {
 
 document.getElementById('startBtn').onclick = async () => {
   const cb = document.getElementById('cookiesBrowser').value.trim();
-  const payload = { source_type: sourceType, source: document.getElementById('source').value, provider: document.getElementById('provider').value, confidence_threshold: parseFloat(document.getElementById('confidence').value || '0.5'), live_mode: true, camera_motion_guard: document.getElementById('motionGuard').checked, clip_quality: document.getElementById('clipQuality').value, save_fits: document.getElementById('saveFits').checked };
+  const payload = { source_type: sourceType, source: document.getElementById('source').value, provider: document.getElementById('provider').value, confidence_threshold: parseFloat(document.getElementById('confidence').value || '0.5'), live_mode: true, camera_motion_guard: document.getElementById('motionGuard').checked, clip_quality: document.getElementById('clipQuality').value, save_fits: document.getElementById('saveFits').checked, stabilize: document.getElementById('stabilize').checked };
   if (cb) payload.cookies_from_browser = cb;
   const r = await api('/api/stream/start', {method:'POST', body: JSON.stringify(payload)});
   if (r && r.detail) {
@@ -1288,6 +1289,7 @@ async function loadSky() {
   if (typeof obs.longitude === 'number') document.getElementById('obsLon').value = obs.longitude;
   document.getElementById('obsAutoPause').checked = !!obs.auto_pause;
   document.getElementById('obsPauseClouds').checked = !!obs.pause_on_clouds;
+  document.getElementById('obsLimMag').value = obs.limiting_magnitude ?? '';
   const hasLoc = typeof obs.latitude === 'number' && typeof obs.longitude === 'number';
   document.getElementById('skyNoLocation').hidden = hasLoc;
   document.getElementById('skyPanel').hidden = !hasLoc;
@@ -1302,11 +1304,12 @@ async function loadSky() {
   document.getElementById('skyDarkStart').textContent = fmtUtcHm(info.dark_start);
   document.getElementById('skyDarkEnd').textContent = fmtUtcHm(info.dark_end);
   document.getElementById('skyDarkHours').textContent = info.dark_hours == null ? '—' : info.dark_hours.toFixed(1) + ' h';
+  loadZhr();
 }
 document.getElementById('obsSave').onclick = async () => {
   const lat = parseFloat(document.getElementById('obsLat').value);
   const lon = parseFloat(document.getElementById('obsLon').value);
-  const r = await api('/api/observer', {method:'PUT', body: JSON.stringify({latitude: lat, longitude: lon, auto_pause: document.getElementById('obsAutoPause').checked, pause_on_clouds: document.getElementById('obsPauseClouds').checked})});
+  const r = await api('/api/observer', {method:'PUT', body: JSON.stringify({latitude: lat, longitude: lon, auto_pause: document.getElementById('obsAutoPause').checked, pause_on_clouds: document.getElementById('obsPauseClouds').checked, limiting_magnitude: document.getElementById('obsLimMag').value === '' ? null : parseFloat(document.getElementById('obsLimMag').value)})});
   if (r && r.detail) { showToast(String(r.detail), 'err'); return; }
   showToast(t('sky.locationSaved'), 'ok');
   loadSky();
@@ -1333,11 +1336,22 @@ async function loadSkyQuality() {
   if (m.background != null) bits.push('bg ' + m.background);
   if (m.stars != null) bits.push('stars ' + m.stars);
   if (m.sqm_like != null) bits.push('SQM~' + m.sqm_like);
+  if (m.stabilized) bits.push('🔒');
   el.textContent = t('sky.quality') + ': ' + bits.join(' · ');
+}
+async function loadZhr() {
+  const d = await api('/api/zhr');
+  const el = document.getElementById('skyZhr');
+  if (!d || d.detail || d.zhr == null) {
+    el.textContent = '—';
+    return;
+  }
+  el.textContent = d.zhr + ' (' + (d.shower ? d.shower.code : '?') + ', alt ' + (d.radiant_altitude_deg ?? '?') + '°, lm ' + d.limiting_magnitude + ')';
 }
 loadSky();
 loadShowers();
 loadSkyQuality();
+loadZhr();
 
 function renderCamera(d) {
   document.getElementById('camSensorW').value = d.sensor_width_mm ?? '';

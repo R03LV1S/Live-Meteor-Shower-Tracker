@@ -19,9 +19,9 @@ Planned features for astronomy users, grouped by effort. Status: **planned** unl
 10. **Sky-quality / cloud monitor** *(done)* — background brightness, star count, SQM-like value, cloud/dawn detection and auto-pause.
 11. **FITS capture around events** *(done)* — raw frames before/after each detection with metadata.
 12. **FOV / pointing calibration wizard** *(done)* — sensor size, focal length, rotation and centre coordinates to derive field of view and plate scale.
-13. **True frame stabilization** — align frames to a reference with star matching (ECC/ORB); keep Motion guard as the fallback for shakes.
-14. **ZHR estimator** — observed rate and Zenithal Hourly Rate with error bars from FOV, limiting magnitude and radiant altitude.
-15. **GMN / camera-network export** — FITS plus FTPdetectinfo-style output for Global Meteor Network compatibility.
+13. **True frame stabilization** *(done)* — align frames to a reference with star matching (ECC/ORB); keep Motion guard as the fallback for shakes.
+14. **ZHR estimator** *(done)* — observed rate and Zenithal Hourly Rate with error bars from FOV, limiting magnitude and radiant altitude.
+15. **GMN / camera-network export** *(done: GMN-style bundle)* — FITS plus FTPdetectinfo-style output for Global Meteor Network compatibility.
 
 ## Tier 3 — big bets
 

@@ -25,6 +25,7 @@ from meteortrack.runtime.providers import (
     resolve_provider,
 )
 from meteortrack.sky_quality import SkyMonitor, measure_frame
+from meteortrack.stabilizer import FrameStabilizer
 
 logger = logging.getLogger(__name__)
 
@@ -1017,6 +1018,7 @@ def worker_main(
         last_heartbeat = 0.0
         last_sky = 0.0
         sky_monitor = SkyMonitor()
+        stabilizer = FrameStabilizer() if getattr(cfg, "stabilize", False) else None
 
         start_frame = video_loader.start_frame
         end_frame = video_loader.end_frame
@@ -1044,6 +1046,11 @@ def worker_main(
             x = video_loader.pop()
             if video_loader.stopped or x is None:
                 break
+            if stabilizer is not None:
+                try:
+                    x = stabilizer.update(x)
+                except Exception:
+                    logger.debug("frame stabilization failed", exc_info=True)
 
             # Keep a ring copy only if frame_sink wasn't called by loader.
             if not ring or ring[-1][0] < int(i):
@@ -1057,6 +1064,8 @@ def worker_main(
             if _now_sky - last_sky >= 2.0:
                 try:
                     metrics = sky_monitor.update(measure_frame(x))
+                    if stabilizer is not None:
+                        metrics["stabilized"] = stabilizer.locked
                     metrics["at_utc"] = (
                         utc_now().isoformat(timespec="seconds").replace("+00:00", "Z")
                     )

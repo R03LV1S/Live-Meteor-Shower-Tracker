@@ -45,6 +45,8 @@ class StreamConfig(StrictModel):
     clip_quality: Literal["low", "2k", "4k"] = "low"
     # Save raw frames around each detection as FITS (astrometry/photometry).
     save_fits: bool = False
+    # Align each frame to the previous one before detection (translation-only).
+    stabilize: bool = False
     # Derived from the camera calibration; enables degrees in event physics.
     plate_scale_px_per_deg: float | None = None
     # Camera motion guard: suppresses false "meteors" while the camera itself

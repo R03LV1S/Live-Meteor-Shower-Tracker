@@ -26,6 +26,27 @@ SHOWERS: tuple[dict[str, Any], ...] = (
 )
 
 
+# Approximate geocentric radiant (RA, Dec in degrees) at peak.
+RADIANTS: dict[str, tuple[float, float]] = {
+    "QUA": (230.0, 49.0),
+    "LYR": (271.0, 34.0),
+    "ETA": (338.0, -1.0),
+    "JBO": (224.0, 48.0),
+    "SDA": (340.0, -16.0),
+    "CAP": (307.0, -10.0),
+    "PER": (48.0, 58.0),
+    "KCG": (286.0, 59.0),
+    "AUR": (91.0, 39.0),
+    "SPE": (48.0, 40.0),
+    "ORI": (95.0, 16.0),
+    "STA": (52.0, 15.0),
+    "NTA": (58.0, 22.0),
+    "LEO": (152.0, 22.0),
+    "GEM": (112.0, 33.0),
+    "URS": (217.0, 76.0),
+}
+
+
 def _md(day: date) -> tuple[int, int]:
     return day.month, day.day
 
@@ -49,12 +70,15 @@ def _days_to_peak(day: date, peak: tuple[int, int]) -> int:
 
 
 def _public(shower: dict[str, Any], day: date) -> dict[str, Any]:
+    ra, dec = RADIANTS.get(shower["code"], (None, None))
     return {
         "code": shower["code"],
         "name": shower["name"],
         "zhr": shower["zhr"],
         "peak": f"{shower['peak'][0]:02d}-{shower['peak'][1]:02d}",
         "days_to_peak": _days_to_peak(day, shower["peak"]),
+        "radiant_ra_deg": ra,
+        "radiant_dec_deg": dec,
     }
 
 

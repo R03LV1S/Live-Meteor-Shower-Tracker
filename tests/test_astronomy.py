@@ -48,16 +48,24 @@ def test_observer_roundtrip(tmp_path) -> None:
         "longitude": None,
         "auto_pause": False,
         "pause_on_clouds": False,
+        "limiting_magnitude": None,
     }
     saved = save_observer(
         tmp_path,
-        {"latitude": 51.5, "longitude": -0.1, "auto_pause": True, "pause_on_clouds": True},
+        {
+            "latitude": 51.5,
+            "longitude": -0.1,
+            "auto_pause": True,
+            "pause_on_clouds": True,
+            "limiting_magnitude": 6.0,
+        },
     )
     assert saved == {
         "latitude": 51.5,
         "longitude": -0.1,
         "auto_pause": True,
         "pause_on_clouds": True,
+        "limiting_magnitude": 6.0,
     }
     assert load_observer(tmp_path) == saved
 
@@ -88,6 +96,7 @@ def test_sky_routes(tmp_path) -> None:
         "longitude": None,
         "auto_pause": False,
         "pause_on_clouds": False,
+        "limiting_magnitude": None,
     }
     assert client.get("/api/astronomy/night").status_code == 400
     assert (

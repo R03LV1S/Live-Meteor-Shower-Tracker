@@ -27,6 +27,7 @@ from meteortrack.darkness_guard import DarknessGuard
 from meteortrack.detection_grid import compute_grid
 from meteortrack.events.store import EventStore
 from meteortrack.export import events_csv, imo_report, summary_markdown
+from meteortrack.gmn import build_bundle
 from meteortrack.highlights import (
     _safe_export_name,
     _valid_date,
@@ -44,6 +45,7 @@ from meteortrack.redaction import redact_url
 from meteortrack.runtime.providers import resolve_provider
 from meteortrack.server.broadcaster import WSBroadcaster
 from meteortrack.showers import active_showers, best_shower
+from meteortrack.zhr import estimate_for_records
 
 logger = logging.getLogger(__name__)
 
@@ -405,6 +407,17 @@ def create_app(
             headers={"Content-Disposition": f'attachment; filename="meteor-summary-{day}.md"'},
         )
 
+    @app.get("/api/export/gmn/{date}")
+    def export_gmn(date: str, station: str = "UNKNOWN") -> Response:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+            raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
+        blob = build_bundle(app.state.data_dir, date, station)
+        return Response(
+            content=blob,
+            media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="gmn-{date}.zip"'},
+        )
+
     @app.delete("/api/history")
     async def history_clear() -> dict[str, Any]:
         c = store.clear_history()
@@ -522,6 +535,28 @@ def create_app(
                 raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD") from e
         active = active_showers(day)
         return {"date": day.isoformat(), "active": active, "best": active[0] if active else None}
+
+    @app.get("/api/zhr")
+    def zhr_estimate(date: str | None = None) -> dict[str, Any]:
+        if date is None:
+            day = (datetime.now(UTC) - timedelta(hours=12)).date()
+        else:
+            try:
+                day = datetime.strptime(date, "%Y-%m-%d").date()
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD") from e
+        start = datetime(day.year, day.month, day.day, 12, tzinfo=UTC)
+        end = start + timedelta(days=1)
+        records = [
+            e.model_dump(mode="json")
+            for e in store.list_events(limit=2000)
+            if start <= e.occurred_at_utc < end
+        ]
+        return estimate_for_records(
+            records,
+            shower=best_shower(day),
+            observer=load_observer(app.state.data_dir),
+        )
 
     @app.get("/api/detection_grid")
     def detection_grid(rows: int = 6, cols: int = 6) -> dict[str, Any]:

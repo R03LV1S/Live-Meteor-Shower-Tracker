@@ -71,6 +71,8 @@ def build_manifest(
             "confidence_threshold": config.confidence_threshold,
             "cooldown_seconds": config.cooldown_seconds,
             "clip_quality": config.clip_quality,
+            "save_fits": config.save_fits,
+            "stabilize": config.stabilize,
             "camera_motion_guard": config.camera_motion_guard,
             "camera_motion_shift_px": config.camera_motion_shift_px,
             "live_mode": config.live_mode,
