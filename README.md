@@ -18,12 +18,13 @@ It runs on your own computer. Nothing is uploaded anywhere.
 
 ### Windows - no extra programs to install
 
-1. Open the project page: https://github.com/R03LV1S/live-meteor-shower-tracker
-2. Click the green **Code** button, then **Download ZIP**.
-3. Right-click the downloaded ZIP and choose **Extract All...** (for example, to your Desktop).
-4. Open the extracted folder and double-click `run.bat`.
-5. A black window opens and sets things up. The first time it downloads a few hundred MB and can take several minutes. **Keep the window open** - closing it stops the tracker.
-6. Your browser should open `http://127.0.0.1:8765` automatically. If it does not, open that address yourself.
+You are on the project page (https://github.com/R03LV1S/Live-Meteor-Shower-Tracker). From there:
+
+1. Click the green **Code** button, then **Download ZIP**.
+2. Right-click the downloaded ZIP and choose **Extract All...** (for example, to your Desktop).
+3. Open the extracted folder and double-click `run.bat`.
+4. A black window opens and sets things up. The first time it downloads a few hundred MB and can take several minutes. **Keep the window open** - closing it stops the tracker.
+5. Your browser should open `http://127.0.0.1:8765` automatically. If it does not, open that address yourself.
 
 The launcher may install two helper tools (uv and FFmpeg) by itself. You don't have to do anything.
 
@@ -34,7 +35,7 @@ You should now see the dashboard with a big counter that says `Meteor#0`.
 The same ZIP works, but start it from a terminal:
 
 ```bash
-cd ~/Desktop/live-meteor-shower-tracker-main
+cd ~/Desktop/Live-Meteor-Shower-Tracker-main
 chmod +x run.sh
 ./run.sh
 ```
@@ -46,8 +47,8 @@ chmod +x run.sh
 If you already use git:
 
 ```bash
-git clone --recurse-submodules https://github.com/R03LV1S/live-meteor-shower-tracker.git
-cd live-meteor-shower-tracker
+git clone --recurse-submodules https://github.com/R03LV1S/Live-Meteor-Shower-Tracker.git
+cd Live-Meteor-Shower-Tracker
 ./run.sh        # macOS / Linux
 run.bat         # Windows
 ```
@@ -229,7 +230,7 @@ Without TLS, tokens travel unencrypted over the network. Use a trusted LAN, or a
 
 ```bash
 git clone --recurse-submodules <repo-url>
-cd live-meteor-shower-tracker
+cd Live-Meteor-Shower-Tracker
 
 # CPU (default; includes CoreML on macOS)
 uv sync --extra cpu --extra dev
