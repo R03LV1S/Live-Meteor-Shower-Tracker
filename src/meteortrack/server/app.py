@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
 
+from meteortrack import __version__
 from meteortrack.contracts import (
     HealthStatus,
     MeteorEvent,
@@ -124,7 +125,7 @@ def create_app(
             except Exception:
                 pass
 
-    app = FastAPI(title="Live Meteor Shower Tracker", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Live Meteor Shower Tracker", version=__version__, lifespan=lifespan)
 
     @app.middleware("http")
     async def _local_guard(request: Request, call_next):

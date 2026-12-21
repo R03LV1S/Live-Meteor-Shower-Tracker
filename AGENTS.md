@@ -49,4 +49,4 @@ CI (ubuntu-latest) requires `ffmpeg`, `libgl1`, and `libglib2.0-0` for `opencv-p
 
 ## License
 
-MPL-2.0. Upstream: LilacMeteorObservatory/MetDetPy (MPL-2.0) vendored at `vendor/MetDetPy` (see `NOTICE`).
+PolyForm Noncommercial 1.0.0. Upstream: LilacMeteorObservatory/MetDetPy (MPL-2.0) vendored at `vendor/MetDetPy` (see `NOTICE`).

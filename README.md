@@ -184,7 +184,7 @@ Linux CI also installs `libgl1` and `libglib2.0-0` for `opencv-python`.
 
 ## License / attribution
 
-This project is licensed under **MPL-2.0** (see `LICENSE`).
+This project is licensed under the **PolyForm Noncommercial License 1.0.0** (see `LICENSE`). It is free for personal, academic, and non-profit research use; commercial use requires a separate license.
 
 Built on **MetDetPy** by LilacMeteorObservatory (MPL-2.0), vendored as a read-only submodule at `vendor/MetDetPy` (see `NOTICE`).
 
