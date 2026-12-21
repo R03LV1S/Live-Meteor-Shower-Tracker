@@ -28,15 +28,17 @@ You should now see the dashboard with a big counter that says `Meteor#0`.
 
 ### macOS / Linux
 
-The same ZIP works, but start it from a terminal:
+Yes - there is a script: `run.sh`. One terminal line does everything the first time:
 
 ```bash
-cd ~/Desktop/Live-Meteor-Shower-Tracker-main
-chmod +x run.sh
-./run.sh
+cd ~/Desktop/Live-Meteor-Shower-Tracker-main && chmod +x run.sh run.command && ./run.sh
 ```
 
 (The folder name may end in `-main`.)
+
+Why a terminal? macOS opens `.sh` files in a text editor, and ZIP downloads remove the "executable" permission. The line above sets that permission once and starts the app.
+
+After that first line, macOS users can double-click `run.command` in Finder instead. On Linux, most file managers can run `run.sh` after that, or keep using the terminal.
 
 ### Prefer git? (optional, any OS)
 
