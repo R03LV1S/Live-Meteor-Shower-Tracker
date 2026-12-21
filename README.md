@@ -101,12 +101,15 @@ If you see an error, check:
 - Is the file path or URL link correct?
 - Is another app already using the camera?
 
+Want to reuse this setup later? Open **Advanced settings & saved profiles** under the source box, type a name, and click **Save**. Next time, pick the name and click **Load** instead of retyping everything.
+
 ### Step 3 - Watch the count
 
 - Each meteor makes the big counter go up: `Meteor#1`, `Meteor#2`, ...
 - Every detection appears in **Events / history** with a small picture (snapshot).
 - Wrong detection (a plane, satellite, or noise)? Click **Reject**. The count goes back down.
 - Want to double-check one? Click **Confirm**.
+- Prefer to approve every meteor yourself before it counts? Set **Mode** to **Confirm first** in the Counter card, then click **Save**.
 - **See the moment itself:** click a snapshot picture or **▶ clip** to play the ~2-second video of that detection.
 - **Hear it:** tick **Sound alerts** in the Counter card to get a beep (or spoken count) on every detection. Volume is adjustable.
 - **Find one event:** use the filter row above the table (confidence, status, type, or grid cell). Your last filter is remembered.
@@ -129,9 +132,11 @@ Rejected events are left out automatically. The result is one MP4 you can post a
 1. In OBS, add a **Browser Source**.
 2. Set **URL** to `http://127.0.0.1:8765/overlay`.
 
-The overlay has a transparent background, so you can place it anywhere.
+The overlay has a transparent background, so you can place it anywhere. It updates automatically while you stream - the number changes the moment a meteor is counted.
 
 To change the text before the number, type it in **Label** on the dashboard and click **Save**. The overlay updates instantly.
+
+If the numbers look too small or too big, open the **Overlay Style** tab and change **Size**, colors, font, or glow. It updates in OBS right away - no restart needed.
 
 ### Step 6 - Hide trees, roofs, or lights that cause false counts
 
