@@ -63,6 +63,10 @@ tbody tr:hover { background:var(--row-hover); }
 .status-badge.detected { background:rgba(107,155,255,0.16); color:var(--accent); }
 .status-badge.confirmed { background:var(--banner-streaming-bg); color:var(--banner-streaming-fg); }
 .status-badge.rejected { background:var(--banner-degraded-bg); color:var(--banner-degraded-fg); }
+.status-badge.meteor { background:rgba(46,204,113,0.16); color:#2ecc71; }
+.status-badge.slow_object { background:rgba(241,196,15,0.16); color:#f1c40f; }
+.status-badge.noise { background:rgba(231,76,60,0.16); color:#e74c3c; }
+.status-badge.uncertain { background:rgba(149,165,166,0.16); color:#95a5a6; }
 code { background:var(--code-bg); padding:2px 6px; border-radius:4px; }
 img.thumb { max-width: 120px; max-height: 68px; border-radius:4px; border:1px solid var(--btn2); }
 #gridMap { display:grid; gap:4px; margin-top:8px; }

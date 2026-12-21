@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 
 from meteortrack.contracts import MeteorEvent, ProviderStatus, StreamConfig, utc_now
+from meteortrack.physics import summarize as summarize_physics
 from meteortrack.redaction import redact_url
 from meteortrack.runtime.providers import (
     provider_key_for_metdetpy,
@@ -325,6 +326,37 @@ def _mdrecord_to_event(record: Any, *, source: str, dedup_cooldown_s: float) -> 
     video_start_s = _ts_to_video_seconds(start_time)
     video_end_s = _ts_to_video_seconds(end_time)
     t_ms = int(video_start_s * 1000) if video_start_s is not None else None
+    raw: dict[str, Any] = {
+        "start_time": start_time,
+        "end_time": end_time,
+        "video_start_s": video_start_s,
+        "video_end_s": video_end_s,
+        "video_ts": _fmt_video_seconds(video_start_s),
+        "video_ts_end": _fmt_video_seconds(video_end_s),
+        "start_frame": start_frame,
+        "end_frame": end_frame,
+        "video_size": video_size,
+        "target_count": len(targets),
+    }
+    if t0 is not None:
+        upstream = {
+            "speed": getattr(t0, "speed", None),
+            "dist": getattr(t0, "dist", None),
+            "fix_dist": getattr(t0, "fix_dist", None),
+            "fix_speed": getattr(t0, "fix_speed", None),
+            "fix_motion_duration": getattr(t0, "fix_motion_duration", None),
+            "fix_duration": getattr(t0, "fix_duration", None),
+            "num_pts": getattr(t0, "num_pts", None),
+            "drct_loss": getattr(t0, "drct_loss", None),
+            "drct_cv": getattr(t0, "drct_cv", None),
+            "real_dist": getattr(t0, "real_dist", None),
+            "relative_brightness": getattr(t0, "relative_brightness", None),
+            "raw_score": getattr(t0, "raw_score", None),
+            "recheck_score": getattr(t0, "recheck_score", None),
+            "aesthetic_score": getattr(t0, "aesthetic_score", None),
+        }
+        raw.update({k: v for k, v in upstream.items() if v is not None})
+    raw["physics"] = summarize_physics(raw, [pt1, pt2] if pt1 and pt2 else None)
     event = MeteorEvent(
         event_id=str(uuid.uuid4()),
         occurred_at_utc=utc_now(),
@@ -338,18 +370,7 @@ def _mdrecord_to_event(record: Any, *, source: str, dedup_cooldown_s: float) -> 
         status="detected",
         dedup_key=dedup_key,
         category=category,
-        raw={
-            "start_time": start_time,
-            "end_time": end_time,
-            "video_start_s": video_start_s,
-            "video_end_s": video_end_s,
-            "video_ts": _fmt_video_seconds(video_start_s),
-            "video_ts_end": _fmt_video_seconds(video_end_s),
-            "start_frame": start_frame,
-            "end_frame": end_frame,
-            "video_size": video_size,
-            "target_count": len(targets),
-        },
+        raw=raw,
     )
     return event.model_dump(mode="json")
 

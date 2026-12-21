@@ -280,9 +280,18 @@ function openLightbox(e, mode = 'snapshot') {
       gridEl.appendChild(cell);
     }
   }
+  const phys = (e.raw && e.raw.physics) || {};
+  const physBits = [
+    phys.class ? String(phys.class).replace(/_/g, ' ') : null,
+    phys.length_px != null ? phys.length_px + ' px' : null,
+    phys.duration_s != null ? phys.duration_s + ' s' : null,
+    phys.speed_px_s != null ? Math.round(phys.speed_px_s) + ' px/s' : null,
+    phys.relative_magnitude != null ? 'm_rel ' + phys.relative_magnitude : null,
+  ].filter(Boolean);
   document.getElementById('lbCap').textContent =
     t('lb.position') + ' ' + (cellLabel || '?') + '  ·  ' + t('lb.videoTime') + ' ' + fmtVideoTime(e) +
-    '  ·  ' + t('lb.confidence') + ' ' + (e.confidence ?? '-') + '  ·  ' + (e.occurred_at_utc || '');
+    '  ·  ' + t('lb.confidence') + ' ' + (e.confidence ?? '-') + '  ·  ' + (e.occurred_at_utc || '') +
+    (physBits.length ? '  ·  ' + physBits.join('  ·  ') : '');
   lightbox.hidden = false;
 }
 
@@ -297,10 +306,11 @@ let gridData = { rows: 6, cols: 6, cells: [], event_cells: {}, unlocated: 0 };
 let gridFilter = null; // active cell label or null
 
 const eventFiltersKey = 'meteortrack.eventFilters';
-let eventFilters = { minConfidence: 0, status: 'all', sort: 'time', cell: null };
+let eventFilters = { minConfidence: 0, status: 'all', klass: 'all', sort: 'time', cell: null };
 try { Object.assign(eventFilters, JSON.parse(localStorage.getItem(eventFiltersKey) || '{}')); } catch {}
 eventFilters.minConfidence = Math.max(0, Math.min(1, Number(eventFilters.minConfidence) || 0));
 if (!['all', 'detected', 'confirmed', 'rejected'].includes(eventFilters.status)) eventFilters.status = 'all';
+if (!['all', 'meteor', 'slow_object', 'noise', 'uncertain'].includes(eventFilters.klass)) eventFilters.klass = 'all';
 if (!['time', 'confidence'].includes(eventFilters.sort)) eventFilters.sort = 'time';
 eventFilters.cell = typeof eventFilters.cell === 'string' ? eventFilters.cell : null;
 gridFilter = eventFilters.cell;
@@ -308,6 +318,7 @@ function saveEventFilters() { try { localStorage.setItem(eventFiltersKey, JSON.s
 function syncFilterControls() {
   document.getElementById('filterMinConf').value = eventFilters.minConfidence;
   document.getElementById('filterStatus').value = eventFilters.status;
+  document.getElementById('filterClass').value = eventFilters.klass;
   document.getElementById('filterSort').value = eventFilters.sort;
   const wrap = document.getElementById('filterCellWrap');
   wrap.hidden = !gridFilter;
@@ -521,6 +532,8 @@ function renderEvents(items, force = false) {
   let shown = lastEvents.filter((e) => {
     if (typeof e.confidence === 'number' && e.confidence < eventFilters.minConfidence) return false;
     if (eventFilters.status !== 'all' && String(e.status || 'detected') !== eventFilters.status) return false;
+    const ph = (e.raw && e.raw.physics) || {};
+    if (eventFilters.klass !== 'all' && String(ph.class || 'uncertain') !== eventFilters.klass) return false;
     return true;
   });
   if (gridFilter) {
@@ -550,7 +563,7 @@ function renderEvents(items, force = false) {
     const emptyMsg = gridFilter
       ? t('events.emptyCell', { cell: gridFilter })
       : (filtersActive ? t('events.emptyFiltered') : t('events.empty'));
-    body.innerHTML = '<tr><td colspan="8" class="muted">' + emptyMsg + '</td></tr>';
+    body.innerHTML = '<tr><td colspan="9" class="muted">' + emptyMsg + '</td></tr>';
     return;
   }
   const countsByDate = new Map();
@@ -565,7 +578,7 @@ function renderEvents(items, force = false) {
       currentDate = d;
       const hdr = document.createElement('tr');
       const htd = document.createElement('td');
-      htd.colSpan = 8;
+      htd.colSpan = 9;
       const b = document.createElement('b');
       b.textContent = d;
       htd.appendChild(b);
@@ -660,6 +673,21 @@ function renderEvents(items, force = false) {
     }
     tr.appendChild(posTd);
 
+    const phys = (e.raw && e.raw.physics) || {};
+    const classTd = document.createElement('td');
+    const classBadge = document.createElement('span');
+    classBadge.className = 'status-badge ' + String(phys.class || 'uncertain');
+    classBadge.textContent = String(phys.class || 'uncertain').replace(/_/g, ' ');
+    classBadge.title = [
+      phys.length_px != null ? phys.length_px + ' px' : null,
+      phys.duration_s != null ? phys.duration_s + ' s' : null,
+      phys.speed_px_s != null ? Math.round(phys.speed_px_s) + ' px/s' : null,
+      phys.linearity != null ? 'linearity ' + phys.linearity : null,
+      phys.relative_magnitude != null ? 'rel. mag ' + phys.relative_magnitude : null,
+    ].filter(Boolean).join(' · ');
+    classTd.appendChild(classBadge);
+    tr.appendChild(classTd);
+
     const stTd = document.createElement('td');
     const badge = document.createElement('span');
     const stVal = String(e.status || 'detected');
@@ -708,13 +736,18 @@ document.getElementById('filterStatus').addEventListener('change', (ev) => {
   saveEventFilters();
   renderEvents(lastEvents, true);
 });
+document.getElementById('filterClass').addEventListener('change', (ev) => {
+  eventFilters.klass = ev.target.value;
+  saveEventFilters();
+  renderEvents(lastEvents, true);
+});
 document.getElementById('filterSort').addEventListener('change', (ev) => {
   eventFilters.sort = ev.target.value;
   saveEventFilters();
   renderEvents(lastEvents, true);
 });
 document.getElementById('filterClear').onclick = () => {
-  eventFilters = { minConfidence: 0, status: 'all', sort: 'time', cell: null };
+  eventFilters = { minConfidence: 0, status: 'all', klass: 'all', sort: 'time', cell: null };
   gridFilter = null;
   saveEventFilters();
   syncFilterControls();

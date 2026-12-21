@@ -21,6 +21,13 @@ CSV_COLUMNS = [
     "confidence",
     "category",
     "decision",
+    "class",
+    "length_px",
+    "duration_s",
+    "speed_px_s",
+    "angle_deg",
+    "linearity",
+    "relative_magnitude",
     "snapshot_path",
     "clip_path",
 ]
@@ -52,6 +59,7 @@ def events_csv(records: list[dict[str, Any]], *, rows: int = 6, cols: int = 6) -
     writer.writerow(CSV_COLUMNS)
     for rec in records:
         eid = str(rec.get("event_id") or "")
+        ph = (rec.get("raw") or {}).get("physics") or {}
         writer.writerow(
             [
                 eid,
@@ -65,6 +73,13 @@ def events_csv(records: list[dict[str, Any]], *, rows: int = 6, cols: int = 6) -
                 rec.get("confidence") if rec.get("confidence") is not None else "",
                 rec.get("category") or "",
                 rec.get("_decision") or "",
+                ph.get("class") or "",
+                ph.get("length_px") if ph.get("length_px") is not None else "",
+                ph.get("duration_s") if ph.get("duration_s") is not None else "",
+                ph.get("speed_px_s") if ph.get("speed_px_s") is not None else "",
+                ph.get("angle_deg") if ph.get("angle_deg") is not None else "",
+                ph.get("linearity") if ph.get("linearity") is not None else "",
+                ph.get("relative_magnitude") if ph.get("relative_magnitude") is not None else "",
                 rec.get("snapshot_path") or "",
                 rec.get("clip_path") or "",
             ]
@@ -94,6 +109,11 @@ def summary_markdown(
         buckets[min(9, max(0, int(c * 10)))] += 1
     cell_counts = Counter(cells.get(str(r.get("event_id") or ""), "unlocated") for r in records)
     statuses = Counter(str(r.get("status") or "detected") for r in records)
+    physics = [(r.get("raw") or {}).get("physics") or {} for r in records]
+    classes = Counter(str(p["class"]) for p in physics if p.get("class"))
+    lengths = [float(p["length_px"]) for p in physics if isinstance(p.get("length_px"), (int, float))]
+    durations = [float(p["duration_s"]) for p in physics if isinstance(p.get("duration_s"), (int, float))]
+    speeds = [float(p["speed_px_s"]) for p in physics if isinstance(p.get("speed_px_s"), (int, float))]
 
     lines = [f"# Meteor night summary - {date}", "", f"Software: Live Meteor Shower Tracker {version}", ""]
     if shower:
@@ -123,6 +143,12 @@ def summary_markdown(
         lines.append(f"| {i / 10:.1f}-{(i + 1) / 10:.1f} | {n} |")
     lines += ["", "## Hot cells", "", "| Cell | Meteors |", "| --- | --- |"]
     lines += [f"| {c} | {n} |" for c, n in cell_counts.most_common(10)] or ["| - | - |"]
+    lines += ["", "## Classification", "", "| Class | Meteors |", "| --- | --- |"]
+    lines += [f"| {c} | {n} |" for c, n in sorted(classes.items())] or ["| - | - |"]
+    lines += ["", "## Streak physics", "", "| Metric | Mean |", "| --- | --- |"]
+    lines.append(f"| Length (px) | {statistics.mean(lengths):.1f} |" if lengths else "| Length (px) | - |")
+    lines.append(f"| Duration (s) | {statistics.mean(durations):.3f} |" if durations else "| Duration (s) | - |")
+    lines.append(f"| Speed (px/s) | {statistics.mean(speeds):.1f} |" if speeds else "| Speed (px/s) | - |")
     return "\n".join(lines) + "\n"
 
 
@@ -151,6 +177,10 @@ def imo_report(
     ]
     statuses = Counter(str(r.get("status") or "detected") for r in records)
     cell_counts = Counter(cells.get(str(r.get("event_id") or ""), "unlocated") for r in records)
+    physics = [(r.get("raw") or {}).get("physics") or {} for r in records]
+    classes = Counter(str(p["class"]) for p in physics if p.get("class"))
+    lengths = [float(p["length_px"]) for p in physics if isinstance(p.get("length_px"), (int, float))]
+    speeds = [float(p["speed_px_s"]) for p in physics if isinstance(p.get("speed_px_s"), (int, float))]
     times = sorted(str(r.get("occurred_at_utc") or "") for r in records if r.get("occurred_at_utc"))
     span_s = 0.0
     if len(times) >= 2:
@@ -185,6 +215,9 @@ def imo_report(
         ),
         "By status: " + (", ".join(f"{k} {v}" for k, v in sorted(statuses.items())) or "-"),
         "By cell: " + (", ".join(f"{k} {v}" for k, v in sorted(cell_counts.items())) or "-"),
+        "By class: " + (", ".join(f"{k} {v}" for k, v in sorted(classes.items())) or "-"),
+        f"Mean length: {statistics.mean(lengths):.1f} px" if lengths else "Mean length: -",
+        f"Mean speed: {statistics.mean(speeds):.0f} px/s" if speeds else "Mean speed: -",
         "",
         "Events",
         "------",

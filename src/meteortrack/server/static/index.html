@@ -296,6 +296,15 @@
           <option value="confirmed">Confirmed</option>
           <option value="rejected">Rejected</option>
         </select>
+        <label data-i18n="filters.class">Type</label>
+        <select id="filterClass">
+          <option value="all">All</option>
+          <option value="meteor">Meteor</option>
+          <option value="slow_object">Slow object</option>
+          <option value="noise">Noise</option>
+          <option value="uncertain">Uncertain</option>
+        </select>
+        <span class="help" tabindex="0" role="note" data-i18n-tip="tip.physics" data-tip="Meteor = fast streak. Slow object = plane or satellite. Noise = too short or too fast. The class is a hint, not a rejection.">?</span>
         <label data-i18n="filters.sort">Sort</label>
         <select id="filterSort">
           <option value="time" data-i18n="filters.time">Time</option>
@@ -306,7 +315,7 @@
       </div>
       <div style="overflow-x:auto;">
       <table>
-        <thead><tr><th></th><th data-i18n="events.thDetected">Detected (UTC)</th><th data-i18n="events.thVideoTime">Video time</th><th data-i18n="events.thPosition">Position</th><th data-i18n="events.thStatus">Status</th><th data-i18n="events.thConfidence">Confidence</th><th data-i18n="events.thSnapshot">Snapshot</th><th data-i18n="events.thActions">Actions</th></tr></thead>
+        <thead><tr><th></th><th data-i18n="events.thDetected">Detected (UTC)</th><th data-i18n="events.thVideoTime">Video time</th><th data-i18n="events.thPosition">Position</th><th data-i18n="events.thClass">Type</th><th data-i18n="events.thStatus">Status</th><th data-i18n="events.thConfidence">Confidence</th><th data-i18n="events.thSnapshot">Snapshot</th><th data-i18n="events.thActions">Actions</th></tr></thead>
         <tbody id="eventsBody"><tr><td colspan="8" class="muted" data-i18n="events.empty">No events yet.</td></tr></tbody>
       </table>
       </div>

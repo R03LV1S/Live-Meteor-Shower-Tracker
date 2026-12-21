@@ -102,6 +102,7 @@ If it shows an error, check: Is FFmpeg installed? Is the path or address correct
 - Manual fixes: **-1 / +1**, **Set Starting Number**, **Reset**.
 - The count is also saved to `data/meteor_count.txt`.
 - Use the filter row above the table to narrow events by confidence, status, or grid cell, and to sort by time or confidence. Your last view is remembered.
+- Each event now carries a **Type** hint (meteor / slow object / noise) computed from streak physics: length, duration, speed, direction consistency and relative brightness. Filter by type in the filter row, and see the numbers in the lightbox caption and in the CSV/IMO/Markdown exports. It is a hint, not an automatic rejection.
 - Sound alerts (in the Counter card) can beep or speak the count when a meteor is detected. Volume is adjustable and the setting is remembered.
 
 Click **Stop** when you are done, then close the terminal window.
@@ -145,7 +146,7 @@ Tick **Pause outside darkness** if you want capture to stop automatically when t
 
 In **Events / history**, every date header has **CSV** and **IMO** links beside the highlights export:
 
-- **CSV** opens a spreadsheet-friendly file with one row per event (time, run, grid cell, confidence, status, clip and snapshot paths).
+- **CSV** opens a spreadsheet-friendly file with one row per event (time, run, grid cell, confidence, status, class, streak physics, clip and snapshot paths).
 - **IMO** downloads an International Meteor Organization-style text summary of the night, ready to paste into an observing log.
 - **MD** downloads a Markdown night summary with counts per hour, a confidence histogram, hot cells, moon/darkness info, and the active shower.
 
