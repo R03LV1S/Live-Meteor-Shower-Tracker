@@ -165,6 +165,12 @@ Every detection also saves a short clip (~1 second before and after). Click **�
 
 Detection speed is the same for all three.
 
+Tick **Save FITS frames** on the Source card to also write the raw frames around each detection as FITS files (with event metadata) under the run folder's `fits/` directory. The newest 2000 files are kept. FITS is the format astronomy tools expect for further analysis.
+
+### Camera calibration (field of view)
+
+In **Mask & Map → Camera calibration**, enter your sensor width/height and focal length (from your camera and lens specs). The card shows the field of view and the pixel scale in px/°. Those values are saved with each session manifest and let event physics report degrees instead of only pixels.
+
 In **Events / history**, each date has an **Export highlights** button. It joins that night's clips into one MP4. If they cannot be joined, it makes a zip with a manifest instead. The button shows progress (for example `Exporting 12/40…`). When it finishes, **Open export** appears. Deleted detections are skipped, and the newest 5 exports per date are kept.
 
 ## Dashboard words, explained

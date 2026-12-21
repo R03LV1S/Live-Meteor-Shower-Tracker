@@ -43,6 +43,10 @@ class StreamConfig(StrictModel):
     # counts); "2k"/"4k" = source-resolution frames capped at 1440p/2160p
     # (never upscaled) for highlight editing. Higher tiers cost more disk/CPU.
     clip_quality: Literal["low", "2k", "4k"] = "low"
+    # Save raw frames around each detection as FITS (astrometry/photometry).
+    save_fits: bool = False
+    # Derived from the camera calibration; enables degrees in event physics.
+    plate_scale_px_per_deg: float | None = None
     # Camera motion guard: suppresses false "meteors" while the camera itself
     # moves (pan/tilt/zoom/shake turn every star into an apparent streak).
     camera_motion_guard: bool = True

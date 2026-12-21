@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 
 from meteortrack.contracts import MeteorEvent, ProviderStatus, StreamConfig, utc_now
+from meteortrack.fits import write_fits
 from meteortrack.physics import summarize as summarize_physics
 from meteortrack.redaction import redact_url
 from meteortrack.runtime.providers import (
@@ -302,7 +303,13 @@ def _record_positive_category(record: Any, positive_cates: set[str]) -> bool:
     return str(cat) in positive_cates
 
 
-def _mdrecord_to_event(record: Any, *, source: str, dedup_cooldown_s: float) -> dict[str, Any]:
+def _mdrecord_to_event(
+    record: Any,
+    *,
+    source: str,
+    dedup_cooldown_s: float,
+    plate_scale_px_per_deg: float | None = None,
+) -> dict[str, Any]:
     # record is MetLib.metstruct.SingleMDRecord
     start_frame = getattr(record, "start_frame", None)
     end_frame = getattr(record, "end_frame", None)
@@ -357,7 +364,11 @@ def _mdrecord_to_event(record: Any, *, source: str, dedup_cooldown_s: float) -> 
             "aesthetic_score": getattr(t0, "aesthetic_score", None),
         }
         raw.update({k: v for k, v in upstream.items() if v is not None})
-    raw["physics"] = summarize_physics(raw, [pt1, pt2] if pt1 and pt2 else None)
+    raw["physics"] = summarize_physics(
+        raw,
+        [pt1, pt2] if pt1 and pt2 else None,
+        plate_scale_px_per_deg=plate_scale_px_per_deg,
+    )
     event = MeteorEvent(
         event_id=str(uuid.uuid4()),
         occurred_at_utc=utc_now(),
@@ -641,6 +652,38 @@ def _prune_dir(dir_path: Path, ext: str, max_count: int) -> None:
             p.unlink()
         except OSError:
             pass
+
+
+def _save_event_fits(
+    frames: list[np.ndarray],
+    fits_dir: Path,
+    ev: dict[str, Any],
+    frame_index: int | None,
+    max_fits: int,
+    max_frames: int = 60,
+) -> list[str]:
+    """Save the frames around a detection as FITS (opt-in, bounded)."""
+    if not frames:
+        return []
+    fits_dir.mkdir(parents=True, exist_ok=True)
+    eid = str(ev.get("event_id") or "event")
+    saved: list[str] = []
+    for seq, frame in enumerate(frames[:max_frames]):
+        header = {
+            "DATE-OBS": str(ev.get("occurred_at_utc") or ""),
+            "EVENTID": eid,
+            "CONF": float(ev.get("confidence") or 0.0),
+            "FRAME": int(frame_index) if frame_index is not None else 0,
+            "INSTRUME": "Live Meteor Shower Tracker",
+            "ORIGIN": "meteortrack",
+        }
+        try:
+            saved.append(str(write_fits(fits_dir / f"{eid}_{seq:03d}.fits", frame, header)))
+        except Exception:
+            logger.debug("FITS frame write failed", exc_info=True)
+    if saved:
+        _prune_dir(fits_dir, ".fits", max_fits)
+    return saved
 
 
 def _prune_snapshots(snapshots_dir: Path, max_count: int) -> None:
@@ -988,6 +1031,8 @@ def worker_main(
             (runtime_opts or {}).get("clips_dir") or (Path(__file__).resolve().parents[3] / "clips")
         )
         max_clips = int((runtime_opts or {}).get("max_clips", 200))
+        fits_dir = Path((runtime_opts or {}).get("fits_dir") or (clips_dir.parent / "fits"))
+        max_fits = int((runtime_opts or {}).get("max_fits", 2000))
 
         for prog_int, i in enumerate(range(start_frame, end_frame, rt_param.exp_frame)):
             if stop_event.is_set():
@@ -1048,6 +1093,7 @@ def worker_main(
                         rec,
                         source=str(resolved.get("original_source") or cfg.source),
                         dedup_cooldown_s=cfg.cooldown_seconds,
+                        plate_scale_px_per_deg=cfg.plate_scale_px_per_deg,
                     )
                     # Snapshot stacking for record range
                     sf = getattr(rec, "start_frame", None)
@@ -1065,6 +1111,8 @@ def worker_main(
                     if snap_path:
                         ev["snapshot_path"] = snap_path
                         _prune_snapshots(snapshots_dir, max_snapshots)
+                    if cfg.save_fits:
+                        _save_event_fits(frames_for_snap, fits_dir, ev, sf, max_fits)
                     clip_path = _save_clip_mp4(
                         ring,
                         sf,
@@ -1115,6 +1163,7 @@ def worker_main(
                     rec,
                     source=str(resolved.get("original_source") or cfg.source),
                     dedup_cooldown_s=cfg.cooldown_seconds,
+                    plate_scale_px_per_deg=cfg.plate_scale_px_per_deg,
                 )
                 sf = getattr(rec, "start_frame", None)
                 ef = getattr(rec, "end_frame", None)
@@ -1131,6 +1180,8 @@ def worker_main(
                 if snap_path:
                     ev["snapshot_path"] = snap_path
                     _prune_snapshots(snapshots_dir, max_snapshots)
+                if cfg.save_fits:
+                    _save_event_fits(frames_for_snap, fits_dir, ev, sf, max_fits)
                 clip_path = _save_clip_mp4(
                     ring,
                     sf,

@@ -206,6 +206,7 @@ class StreamSupervisor:
                         "data_dir": self.data_dir,
                         "max_snapshots": 500,
                         "max_clips": 200,
+                        "max_fits": 2000,
                         "mask_watch_path": str(Path(self.data_dir) / "mask.png"),
                     },
                 )

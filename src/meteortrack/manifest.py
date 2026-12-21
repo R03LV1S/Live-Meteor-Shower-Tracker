@@ -51,6 +51,7 @@ def build_manifest(
     mask_path: Path | None,
     repo_root: Path,
     shower: dict[str, Any] | None = None,
+    camera: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     return {
         "schema_version": 1,
@@ -76,6 +77,7 @@ def build_manifest(
         },
         "mask": {"present": bool(mask_path and mask_path.is_file()), "sha256": _mask_sha256(mask_path)},
         "shower": shower,
+        "camera": camera,
         "video": None,
     }
 

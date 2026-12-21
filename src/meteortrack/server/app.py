@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 
 from meteortrack import __version__
 from meteortrack.astronomy import night_info
+from meteortrack.camera import calibration, load_camera, save_camera
 from meteortrack.contracts import (
     HealthStatus,
     MeteorEvent,
@@ -196,6 +197,16 @@ def create_app(
 
     if supervisor is not None:
         supervisor.on_sky = on_sky
+
+    def _latest_frame_size() -> tuple[int, int] | None:
+        try:
+            for ev in store.list_events(limit=50):
+                vs = (ev.raw or {}).get("video_size")
+                if isinstance(vs, (list, tuple)) and len(vs) == 2:
+                    return int(vs[0]), int(vs[1])
+        except Exception:
+            pass
+        return None
 
     def on_event(event: MeteorEvent) -> None:
         stored, accepted = store.add_event(event)
@@ -487,6 +498,19 @@ def create_app(
                 raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD") from e
         return night_info(day, float(lat), float(lon))
 
+    @app.get("/api/camera")
+    def camera_get() -> dict[str, Any]:
+        cam = load_camera(app.state.data_dir)
+        return {**cam, "calibration": calibration(cam, _latest_frame_size())}
+
+    @app.put("/api/camera")
+    def camera_put(payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            cam = save_camera(app.state.data_dir, payload)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        return {**cam, "calibration": calibration(cam, _latest_frame_size())}
+
     @app.get("/api/showers")
     def showers(date: str | None = None) -> dict[str, Any]:
         if date is None:
@@ -736,6 +760,10 @@ def create_app(
         mask_path = (Path(app.state.data_dir) / "mask.png").resolve()
         if mask_path.is_file() and not config.mask_path:
             config = config.model_copy(update={"mask_path": str(mask_path)})
+        cam = load_camera(app.state.data_dir)
+        scale = calibration(cam, _latest_frame_size()).get("pixel_scale_px_per_deg")
+        if scale:
+            config = config.model_copy(update={"plate_scale_px_per_deg": scale})
         run_id = store.begin_run()
         supervisor.snapshots_dir = str(store.current_snapshots_dir())
         supervisor.clips_dir = str(store.current_clips_dir())
@@ -753,6 +781,7 @@ def create_app(
                 mask_path=mask_path if mask_path.is_file() else None,
                 repo_root=Path(__file__).resolve().parents[3],
                 shower=best_shower(datetime.now(UTC).date()),
+                camera=cam,
             )
             write_manifest(Path(app.state.data_dir) / "history" / run_date / rid, manifest)
         except Exception:

@@ -24,6 +24,7 @@ def test_manifest_fields_and_redaction(tmp_path: Path) -> None:
         mask_path=mask,
         repo_root=tmp_path,
         shower={"code": "GEM", "name": "Geminids", "zhr": 150},
+        camera={"focal_length_mm": 50.0, "sensor_width_mm": 36.0},
     )
     assert m["app"]["version"] == __version__
     assert m["run"] == {"id": "r1", "date": "2026-12-21"}
@@ -34,6 +35,7 @@ def test_manifest_fields_and_redaction(tmp_path: Path) -> None:
     assert len(m["mask"]["sha256"]) == 64
     assert m["detector"]["metdetpy_commit"] is None  # no vendor checkout here
     assert m["shower"]["code"] == "GEM"
+    assert m["camera"]["focal_length_mm"] == 50.0
 
     path = write_manifest(tmp_path / "history" / "2026-12-21" / "r1", m)
     data = json.loads(path.read_text(encoding="utf-8"))

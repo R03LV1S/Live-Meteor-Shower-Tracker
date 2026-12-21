@@ -110,6 +110,8 @@
           <option value="4k">4K (2160p)</option>
         </select>
         <span class="help" tabindex="0" role="note" data-i18n-tip="source.clipQualityTip" data-tip="Low = working-resolution clips (cheap, for verifying counts). 2K / 4K = source-resolution frames capped at 1440p/2160p (never upscaled) for sharp highlight edits. Detection speed is unaffected.">?</span>
+        <label><input type="checkbox" id="saveFits" /> <span data-i18n="source.saveFits">Save FITS frames</span></label>
+        <span class="help" tabindex="0" role="note" data-i18n-tip="source.saveFitsTip" data-tip="Also saves the raw frames around each detection as FITS files, for astrometry and photometry. Uses more disk space.">?</span>
         <button id="startBtn" data-i18n="source.start">Start</button>
         <button id="stopBtn" class="danger" data-i18n="source.stop">Stop</button>
       </div>
@@ -267,6 +269,28 @@
         <span data-i18n="mask.hint1">Load a picture (latest snapshot or any image), paint the areas that should NEVER count, then Save mask. Painted areas are stored as black = excluded (MetDetPy mask convention).</span>
         <b data-i18n="mask.hintBold">Saving or deleting applies live within ~1 second — no restart needed.</b>
       </div>
+    </section>
+
+    <section class="card full-span" data-tab-group="maskmap">
+      <h2><span data-i18n="cam.title">Camera calibration</span> <span class="help" tabindex="0" role="note" data-i18n-tip="cam.tip" data-tip="Sensor size and focal length are in your camera and lens specs. Field of view = 2 × atan(sensor ÷ (2 × focal length)).">?</span></h2>
+      <div class="row">
+        <label data-i18n="cam.sensorW">Sensor width (mm)</label>
+        <input id="camSensorW" type="number" min="0.1" max="1000" step="0.1" style="width:100px" />
+        <label data-i18n="cam.sensorH">Sensor height (mm)</label>
+        <input id="camSensorH" type="number" min="0.1" max="1000" step="0.1" style="width:100px" />
+        <label data-i18n="cam.focal">Focal length (mm)</label>
+        <input id="camFocal" type="number" min="0.1" max="100000" step="0.1" style="width:100px" />
+      </div>
+      <div class="row">
+        <label data-i18n="cam.rotation">Rotation°</label>
+        <input id="camRotation" type="number" min="0" max="360" step="1" style="width:90px" />
+        <label data-i18n="cam.ra">Center RA°</label>
+        <input id="camRa" type="number" min="0" max="360" step="0.01" style="width:100px" />
+        <label data-i18n="cam.dec">Center Dec°</label>
+        <input id="camDec" type="number" min="-90" max="90" step="0.01" style="width:100px" />
+        <button id="camSave" class="secondary" data-i18n="counter.save">Save</button>
+      </div>
+      <p class="muted" id="camInfo" style="font-size:13px"></p>
     </section>
 
     <section class="card full-span" data-tab-group="maskmap">

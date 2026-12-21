@@ -1202,7 +1202,7 @@ document.addEventListener('drop', (ev) => {
 
 document.getElementById('startBtn').onclick = async () => {
   const cb = document.getElementById('cookiesBrowser').value.trim();
-  const payload = { source_type: sourceType, source: document.getElementById('source').value, provider: document.getElementById('provider').value, confidence_threshold: parseFloat(document.getElementById('confidence').value || '0.5'), live_mode: true, camera_motion_guard: document.getElementById('motionGuard').checked, clip_quality: document.getElementById('clipQuality').value };
+  const payload = { source_type: sourceType, source: document.getElementById('source').value, provider: document.getElementById('provider').value, confidence_threshold: parseFloat(document.getElementById('confidence').value || '0.5'), live_mode: true, camera_motion_guard: document.getElementById('motionGuard').checked, clip_quality: document.getElementById('clipQuality').value, save_fits: document.getElementById('saveFits').checked };
   if (cb) payload.cookies_from_browser = cb;
   const r = await api('/api/stream/start', {method:'POST', body: JSON.stringify(payload)});
   if (r && r.detail) {
@@ -1338,6 +1338,44 @@ async function loadSkyQuality() {
 loadSky();
 loadShowers();
 loadSkyQuality();
+
+function renderCamera(d) {
+  document.getElementById('camSensorW').value = d.sensor_width_mm ?? '';
+  document.getElementById('camSensorH').value = d.sensor_height_mm ?? '';
+  document.getElementById('camFocal').value = d.focal_length_mm ?? '';
+  document.getElementById('camRotation').value = d.rotation_deg ?? 0;
+  document.getElementById('camRa').value = d.center_ra_deg ?? '';
+  document.getElementById('camDec').value = d.center_dec_deg ?? '';
+  const c = d.calibration || {};
+  const fov = (c.fov_width_deg != null && c.fov_height_deg != null)
+    ? c.fov_width_deg.toFixed(2) + '° × ' + c.fov_height_deg.toFixed(2) + '°'
+    : '—';
+  const scale = c.pixel_scale_px_per_deg != null ? c.pixel_scale_px_per_deg.toFixed(1) + ' px/°' : '— px/°';
+  document.getElementById('camInfo').textContent = 'FOV: ' + fov + '  ·  ' + scale;
+}
+async function loadCamera() {
+  const d = await api('/api/camera');
+  if (!d || d.detail) return;
+  renderCamera(d);
+}
+document.getElementById('camSave').onclick = async () => {
+  const num = (id) => {
+    const v = document.getElementById(id).value.trim();
+    return v === '' ? null : parseFloat(v);
+  };
+  const r = await api('/api/camera', { method: 'PUT', body: JSON.stringify({
+    sensor_width_mm: num('camSensorW'),
+    sensor_height_mm: num('camSensorH'),
+    focal_length_mm: num('camFocal'),
+    rotation_deg: num('camRotation'),
+    center_ra_deg: num('camRa'),
+    center_dec_deg: num('camDec'),
+  })});
+  if (r && r.detail) { showToast(String(r.detail), 'err'); return; }
+  showToast(t('cam.saved'), 'ok');
+  renderCamera(r);
+};
+loadCamera();
 
 // ---- Sound alerts ----
 const alertPrefsKey = 'meteortrack.alertPrefs';
