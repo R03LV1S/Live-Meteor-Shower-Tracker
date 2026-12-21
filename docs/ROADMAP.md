@@ -1,0 +1,31 @@
+# Roadmap
+
+Planned features for astronomy users, grouped by effort. Status: **planned** unless noted.
+
+## Tier 1 — quick wins
+
+1. **Event filters + saved views** *(done)* — filter history by confidence, status, grid cell; sort by time or confidence; remember the last view.
+2. **IMO-style report + CSV export** *(done)* — per-night CSV and an International Meteor Organization-style summary.
+3. **Session manifest** — store app version, MetDetPy commit, provider, resolution/FPS, mask hash, settings and sky conditions per run.
+4. **Meteor shower calendar + auto-tagging** — active shower shown on the dashboard and stored with each run.
+5. **Moon / twilight / darkness panel** *(done)* — observer location, moon phase and rise/set, sunset/sunrise, astronomical darkness; optional auto-pause outside darkness.
+6. **Nightly summary report** — counts per hour, confidence histogram, hot-zone heatmap and best events as Markdown/PNG.
+7. **Audio / spoken alerts** — beep or speak the count on detection, with volume and quiet hours.
+
+## Tier 2 — astronomy upgrades
+
+8. **Physics-based false-positive filter** — angular speed, linearity, duration and direction consistency to classify planes, satellites, birds and noise.
+9. **Magnitude and angular-length estimation** — per-event apparent magnitude and a magnitude distribution.
+10. **Sky-quality / cloud monitor** — background brightness, star count, SQM-like value, cloud/dawn detection and auto-pause.
+11. **FITS capture around events** — raw frames before/after each detection with metadata.
+12. **FOV / pointing calibration wizard** — sensor size, focal length, rotation and centre coordinates to derive field of view and plate scale.
+13. **True frame stabilization** — align frames to a reference with star matching (ECC/ORB); keep Motion guard as the fallback for shakes.
+14. **ZHR estimator** — observed rate and Zenithal Hourly Rate with error bars from FOV, limiting magnitude and radiant altitude.
+15. **GMN / camera-network export** — FITS plus FTPdetectinfo-style output for Global Meteor Network compatibility.
+
+## Tier 3 — big bets
+
+16. **Multi-camera triangulation** — synchronized cameras give trajectory, altitude and orbit.
+17. **Secure remote access** — token/passkey auth, TLS, read-only overlay vs control roles.
+18. **Multi-source capture** — several cameras at once with per-source counters and a merged map.
+19. **Season-long analytics database** — SQLite/DuckDB over months of runs for shower comparisons and rate curves.

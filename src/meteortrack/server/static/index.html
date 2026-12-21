@@ -135,6 +135,33 @@
       <p class="muted" id="statusLine" style="font-size:12px;margin:0">Status: idle</p>
     </section>
 
+    <section class="card" data-tab-group="live">
+      <h2 data-i18n="sky.title">Sky &amp; darkness</h2>
+      <div class="row">
+        <label data-i18n="sky.latitude">Latitude</label>
+        <input id="obsLat" type="number" min="-90" max="90" step="0.0001" style="width:110px" />
+        <label data-i18n="sky.longitude">Longitude</label>
+        <input id="obsLon" type="number" min="-180" max="180" step="0.0001" style="width:110px" />
+        <button id="obsSave" class="secondary" data-i18n="counter.save">Save</button>
+        <label><input type="checkbox" id="obsAutoPause" /> <span data-i18n="sky.autoPause">Pause outside darkness</span></label>
+      </div>
+      <p class="muted" id="skyNoLocation" data-i18n="sky.noLocation" style="font-size:12px">Set your latitude and longitude to see tonight's sky.</p>
+      <div id="skyPanel" hidden>
+        <div class="row" style="font-size:13px;gap:16px;">
+          <span>🌇 <span data-i18n="sky.sunset">Sunset</span>: <b id="skySunset">-</b></span>
+          <span>🌅 <span data-i18n="sky.sunrise">Sunrise</span>: <b id="skySunrise">-</b></span>
+          <span>🌙 <span data-i18n="sky.moon">Moon</span>: <b id="skyMoon">-</b></span>
+          <span>⬆️ <span data-i18n="sky.moonrise">Moonrise</span>: <b id="skyMoonrise">-</b></span>
+          <span>⬇️ <span data-i18n="sky.moonset">Moonset</span>: <b id="skyMoonset">-</b></span>
+        </div>
+        <div class="row" style="font-size:13px;gap:16px;">
+          <span>🌌 <span data-i18n="sky.darkStart">Darkness starts</span>: <b id="skyDarkStart">-</b></span>
+          <span>🌌 <span data-i18n="sky.darkEnd">Darkness ends</span>: <b id="skyDarkEnd">-</b></span>
+          <span>⏱️ <span data-i18n="sky.darkHours">Dark hours</span>: <b id="skyDarkHours">-</b></span>
+        </div>
+      </div>
+    </section>
+
     <section class="card full-span" data-tab-group="style">
       <h2 data-i18n="style.title">Overlay style</h2>
       <div id="stylePreview" class="overlay-preview" style="margin-bottom:12px"><span id="stylePreviewText" class="overlay-preview-text">Meteor#0</span></div>
@@ -248,6 +275,24 @@
         <button id="clearHistoryBtn" class="danger" data-i18n="events.clearHistory">Clear history</button>
         <span class="muted" style="font-size:12px" data-i18n="events.hint">History is grouped by date (each stream start adds a run folder under the date). Clear a date, selected rows, or everything.</span>
         <span class="help" tabindex="0" role="note" data-i18n-tip="tip.exportHighlights" data-tip="Joins this night's clips into one video (or a zip when they cannot be joined). Deleted events are skipped.">?</span>
+      </div>
+      <div class="row" style="margin:4px 0;">
+        <label><span data-i18n="events.thConfidence">Confidence</span> ≥</label>
+        <input id="filterMinConf" type="number" min="0" max="1" step="0.05" value="0" style="width:74px" />
+        <label data-i18n="events.thStatus">Status</label>
+        <select id="filterStatus">
+          <option value="all">All</option>
+          <option value="detected">Detected</option>
+          <option value="confirmed">Confirmed</option>
+          <option value="rejected">Rejected</option>
+        </select>
+        <label data-i18n="filters.sort">Sort</label>
+        <select id="filterSort">
+          <option value="time" data-i18n="filters.time">Time</option>
+          <option value="confidence" data-i18n="events.thConfidence">Confidence</option>
+        </select>
+        <span id="filterCellWrap" hidden><label data-i18n="filters.cell">Cell</label> <b id="filterCell"></b> <button id="filterCellClear" class="secondary" type="button">✕</button></span>
+        <button id="filterClear" class="secondary" type="button" data-i18n="filters.clear">Clear</button>
       </div>
       <div style="overflow-x:auto;">
       <table>

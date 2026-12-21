@@ -101,6 +101,7 @@ If it shows an error, check: Is FFmpeg installed? Is the path or address correct
 - Want to double-check? Click **Confirm**.
 - Manual fixes: **-1 / +1**, **Set Starting Number**, **Reset**.
 - The count is also saved to `data/meteor_count.txt`.
+- Use the filter row above the table to narrow events by confidence, status, or grid cell, and to sort by time or confidence. Your last view is remembered.
 
 Click **Stop** when you are done, then close the terminal window.
 
@@ -127,6 +128,21 @@ If trees, a roof, or a light keep adding counts:
 4. Click **Save mask**. It applies live in about 1 second, with no restart. **Delete mask** removes it just as fast.
 
 The mask works for every source type and every future run until you delete it. Painted areas are stored as black = excluded (the MetDetPy convention is white = keep).
+
+### 6. Check the sky conditions
+
+In the **Sky & darkness** card, enter your latitude and longitude once and click **Save**. The card then shows, for tonight (all times UTC):
+
+- sunset and sunrise
+- moon illumination, moonrise, and moonset
+- the astronomical-darkness window and how many dark hours you get
+
+### 7. Exports for each night
+
+In **Events / history**, every date header has **CSV** and **IMO** links beside the highlights export:
+
+- **CSV** opens a spreadsheet-friendly file with one row per event (time, run, grid cell, confidence, status, clip and snapshot paths).
+- **IMO** downloads an International Meteor Organization-style text summary of the night, ready to paste into an observing log.
 
 ## Clips and highlights
 

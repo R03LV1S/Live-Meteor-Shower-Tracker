@@ -240,6 +240,21 @@ class EventStore:
                     continue
             return out
 
+    def records_for_date(self, date: str | None = None) -> list[dict[str, Any]]:
+        """Raw stored event records (oldest first), optionally for one UTC date."""
+        with self._lock:
+            out: list[dict[str, Any]] = []
+            for path in self._all_event_paths():
+                run = path.parent.name if path.parent != self.data_dir else "legacy"
+                for rec in self._read_target(path):
+                    if date and not str(rec.get("occurred_at_utc") or "").startswith(date):
+                        continue
+                    row = dict(rec)
+                    row["_run"] = run
+                    out.append(row)
+            out.sort(key=lambda r: str(r.get("occurred_at_utc") or ""))
+            return out
+
     def _delete_snapshot_file(self, rec: dict[str, Any]) -> None:
         sp = rec.get("snapshot_path")
         if not sp:

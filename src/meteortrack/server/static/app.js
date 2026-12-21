@@ -296,6 +296,24 @@ async function api(path, opts) {
 let gridData = { rows: 6, cols: 6, cells: [], event_cells: {}, unlocated: 0 };
 let gridFilter = null; // active cell label or null
 
+const eventFiltersKey = 'meteortrack.eventFilters';
+let eventFilters = { minConfidence: 0, status: 'all', sort: 'time', cell: null };
+try { Object.assign(eventFilters, JSON.parse(localStorage.getItem(eventFiltersKey) || '{}')); } catch {}
+eventFilters.minConfidence = Math.max(0, Math.min(1, Number(eventFilters.minConfidence) || 0));
+if (!['all', 'detected', 'confirmed', 'rejected'].includes(eventFilters.status)) eventFilters.status = 'all';
+if (!['time', 'confidence'].includes(eventFilters.sort)) eventFilters.sort = 'time';
+eventFilters.cell = typeof eventFilters.cell === 'string' ? eventFilters.cell : null;
+gridFilter = eventFilters.cell;
+function saveEventFilters() { try { localStorage.setItem(eventFiltersKey, JSON.stringify(eventFilters)); } catch {} }
+function syncFilterControls() {
+  document.getElementById('filterMinConf').value = eventFilters.minConfidence;
+  document.getElementById('filterStatus').value = eventFilters.status;
+  document.getElementById('filterSort').value = eventFilters.sort;
+  const wrap = document.getElementById('filterCellWrap');
+  wrap.hidden = !gridFilter;
+  if (gridFilter) document.getElementById('filterCell').textContent = gridFilter;
+}
+
 const gridPrefsKey = 'meteortrack.gridPrefs';
 let gridPrefs = { highlight: true, hot: false };
 try { Object.assign(gridPrefs, JSON.parse(localStorage.getItem(gridPrefsKey) || '{}')); } catch {}
@@ -339,6 +357,9 @@ function renderGrid() {
       div.title = label + ': ' + (cell.count || 0) + ' detection(s)';
       div.onclick = () => {
         gridFilter = (gridFilter === label ? null : label);
+        eventFilters.cell = gridFilter;
+        saveEventFilters();
+        syncFilterControls();
         renderGrid();
         renderEvents(lastEvents, true);
         if (gridFilter) switchMainTab('live');
@@ -497,15 +518,23 @@ function updateDeleteSelectedLabel() {
 let _lastEventsSig = '';
 function renderEvents(items, force = false) {
   lastEvents = items || [];
-  let shown = lastEvents;
+  let shown = lastEvents.filter((e) => {
+    if (typeof e.confidence === 'number' && e.confidence < eventFilters.minConfidence) return false;
+    if (eventFilters.status !== 'all' && String(e.status || 'detected') !== eventFilters.status) return false;
+    return true;
+  });
   if (gridFilter) {
     const cell = (gridData.cells || []).find(c => c.label === gridFilter);
     const ids = new Set((cell && cell.event_ids) || []);
-    shown = lastEvents.filter(e => ids.has(e.event_id));
+    shown = shown.filter(e => ids.has(e.event_id));
+  }
+  if (eventFilters.sort === 'confidence') {
+    shown = shown.slice().sort((a, b) => (b.confidence || 0) - (a.confidence || 0));
   }
   const cMode = (document.getElementById('mode') || {}).value || 'auto_with_undo';
   const sig = JSON.stringify([
     gridFilter,
+    eventFilters,
     cMode,
     Array.from(busyExports),
     Array.from(exportLinks.entries()),
@@ -517,7 +546,11 @@ function renderEvents(items, force = false) {
   body.innerHTML = '';
   updateDeleteSelectedLabel();
   if (!shown.length) {
-    body.innerHTML = '<tr><td colspan="8" class="muted">' + (gridFilter ? t('events.emptyCell', { cell: gridFilter }) : t('events.empty')) + '</td></tr>';
+    const filtersActive = eventFilters.minConfidence > 0 || eventFilters.status !== 'all';
+    const emptyMsg = gridFilter
+      ? t('events.emptyCell', { cell: gridFilter })
+      : (filtersActive ? t('events.emptyFiltered') : t('events.empty'));
+    body.innerHTML = '<tr><td colspan="8" class="muted">' + emptyMsg + '</td></tr>';
     return;
   }
   const countsByDate = new Map();
@@ -576,6 +609,17 @@ function renderEvents(items, force = false) {
           a.style.marginLeft = '8px';
           a.style.color = 'var(--accent)';
           a.textContent = t('events.openExport', { name: link.name });
+          htd.appendChild(a);
+        }
+        for (const [label, url] of [
+          ['CSV', '/api/export/events.csv?date=' + encodeURIComponent(d)],
+          ['IMO', '/api/export/imo.txt?date=' + encodeURIComponent(d)],
+        ]) {
+          const a = document.createElement('a');
+          a.href = url;
+          a.style.marginLeft = '8px';
+          a.style.color = 'var(--accent)';
+          a.textContent = label;
           htd.appendChild(a);
         }
       }
@@ -652,6 +696,39 @@ function renderEvents(items, force = false) {
       body.appendChild(tr);
   }
 }
+
+document.getElementById('filterMinConf').addEventListener('input', (ev) => {
+  eventFilters.minConfidence = parseFloat(ev.target.value) || 0;
+  saveEventFilters();
+  renderEvents(lastEvents, true);
+});
+document.getElementById('filterStatus').addEventListener('change', (ev) => {
+  eventFilters.status = ev.target.value;
+  saveEventFilters();
+  renderEvents(lastEvents, true);
+});
+document.getElementById('filterSort').addEventListener('change', (ev) => {
+  eventFilters.sort = ev.target.value;
+  saveEventFilters();
+  renderEvents(lastEvents, true);
+});
+document.getElementById('filterClear').onclick = () => {
+  eventFilters = { minConfidence: 0, status: 'all', sort: 'time', cell: null };
+  gridFilter = null;
+  saveEventFilters();
+  syncFilterControls();
+  renderGrid();
+  renderEvents(lastEvents, true);
+};
+document.getElementById('filterCellClear').onclick = () => {
+  gridFilter = null;
+  eventFilters.cell = null;
+  saveEventFilters();
+  syncFilterControls();
+  renderGrid();
+  renderEvents(lastEvents, true);
+};
+syncFilterControls();
 
 document.getElementById('deleteSelectedBtn').onclick = async () => {
   if (!selectedIds.size) return;
@@ -1159,6 +1236,43 @@ document.getElementById('saveConfig').onclick = async () => {
   else showToast(t('toast.counterSaved'), 'ok');
   refresh();
 };
+
+// ---- Sky & darkness ----
+function fmtUtcHm(iso) {
+  if (!iso) return '—';
+  return String(iso).slice(11, 16) + ' UTC';
+}
+async function loadSky() {
+  let obs = {};
+  try { obs = await api('/api/observer'); } catch {}
+  if (!obs || obs.detail) obs = {};
+  if (typeof obs.latitude === 'number') document.getElementById('obsLat').value = obs.latitude;
+  if (typeof obs.longitude === 'number') document.getElementById('obsLon').value = obs.longitude;
+  document.getElementById('obsAutoPause').checked = !!obs.auto_pause;
+  const hasLoc = typeof obs.latitude === 'number' && typeof obs.longitude === 'number';
+  document.getElementById('skyNoLocation').hidden = hasLoc;
+  document.getElementById('skyPanel').hidden = !hasLoc;
+  if (!hasLoc) return;
+  const info = await api('/api/astronomy/night');
+  if (!info || info.detail) { showToast(String((info && info.detail) || 'sky failed'), 'err'); return; }
+  document.getElementById('skySunset').textContent = fmtUtcHm(info.sunset);
+  document.getElementById('skySunrise').textContent = fmtUtcHm(info.sunrise);
+  document.getElementById('skyMoon').textContent = Math.round((info.moon_illumination || 0) * 100) + '%';
+  document.getElementById('skyMoonrise').textContent = fmtUtcHm(info.moonrise);
+  document.getElementById('skyMoonset').textContent = fmtUtcHm(info.moonset);
+  document.getElementById('skyDarkStart').textContent = fmtUtcHm(info.dark_start);
+  document.getElementById('skyDarkEnd').textContent = fmtUtcHm(info.dark_end);
+  document.getElementById('skyDarkHours').textContent = info.dark_hours == null ? '—' : info.dark_hours.toFixed(1) + ' h';
+}
+document.getElementById('obsSave').onclick = async () => {
+  const lat = parseFloat(document.getElementById('obsLat').value);
+  const lon = parseFloat(document.getElementById('obsLon').value);
+  const r = await api('/api/observer', {method:'PUT', body: JSON.stringify({latitude: lat, longitude: lon, auto_pause: document.getElementById('obsAutoPause').checked})});
+  if (r && r.detail) { showToast(String(r.detail), 'err'); return; }
+  showToast(t('sky.locationSaved'), 'ok');
+  loadSky();
+};
+loadSky();
 
 function connectWs() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';

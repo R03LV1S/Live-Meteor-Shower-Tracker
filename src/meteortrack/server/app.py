@@ -6,6 +6,7 @@ import logging
 import re
 import threading
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from meteortrack import __version__
+from meteortrack.astronomy import night_info
 from meteortrack.contracts import (
     HealthStatus,
     MeteorEvent,
@@ -20,8 +22,10 @@ from meteortrack.contracts import (
     StreamConfig,
     WSEnvelope,
 )
+from meteortrack.darkness_guard import DarknessGuard
 from meteortrack.detection_grid import compute_grid
 from meteortrack.events.store import EventStore
+from meteortrack.export import events_csv, imo_report
 from meteortrack.highlights import (
     _safe_export_name,
     _valid_date,
@@ -31,6 +35,7 @@ from meteortrack.highlights import (
 )
 from meteortrack.ingest.devices import list_devices
 from meteortrack.ingest.supervisor import StreamSupervisor
+from meteortrack.observer import load_observer, save_observer
 from meteortrack.overlay_style import load_style, save_style
 from meteortrack.profiles import delete_profile, load_profiles, save_profile
 from meteortrack.redaction import redact_url
@@ -114,12 +119,35 @@ def create_app(
         store = EventStore(data_dir=data_dir, snapshots_dir=snapshots_dir)
     broadcaster = broadcaster or WSBroadcaster()
 
+    async def _darkness_guard_loop(guard: DarknessGuard) -> None:
+        while True:
+            try:
+                action = await asyncio.to_thread(guard.tick)
+                if action:
+                    logger.info("darkness guard: %s", action)
+            except Exception:
+                logger.warning("darkness guard tick failed", exc_info=True)
+            await asyncio.sleep(60)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.loop = asyncio.get_running_loop()
+        guard_task = None
+        if app.state.supervisor is not None:
+            app.state.darkness_guard = DarknessGuard(
+                supervisor=lambda: app.state.supervisor,
+                settings=lambda: load_observer(app.state.data_dir),
+            )
+            guard_task = asyncio.create_task(_darkness_guard_loop(app.state.darkness_guard))
         try:
             yield
         finally:
+            if guard_task is not None:
+                guard_task.cancel()
+                try:
+                    await guard_task
+                except asyncio.CancelledError:
+                    pass
             try:
                 app.state.supervisor.stop()
             except Exception:
@@ -287,6 +315,42 @@ def create_app(
         items = store.list_events(limit=limit)
         return {"items": [e.model_dump(mode="json") for e in items]}
 
+    @app.get("/api/export/events.csv")
+    def export_events_csv(date: str | None = None) -> Response:
+        if date is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+            raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
+        body = events_csv(store.records_for_date(date))
+        name = f"meteors-{date or 'all'}.csv"
+        return Response(
+            content=body,
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{name}"'},
+        )
+
+    @app.get("/api/export/imo.txt")
+    def export_imo_report(
+        date: str | None = None,
+        observer: str = "",
+        location: str = "",
+        shower: str = "",
+    ) -> Response:
+        if date is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+            raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
+        day = date or datetime.now(UTC).strftime("%Y-%m-%d")
+        body = imo_report(
+            store.records_for_date(date),
+            date=day,
+            version=__version__,
+            observer=observer,
+            location=location,
+            shower=shower,
+        )
+        return Response(
+            content=body,
+            media_type="text/plain",
+            headers={"Content-Disposition": f'attachment; filename="imo-report-{day}.txt"'},
+        )
+
     @app.delete("/api/history")
     async def history_clear() -> dict[str, Any]:
         c = store.clear_history()
@@ -353,6 +417,32 @@ def create_app(
     def profiles_delete(name: str) -> dict[str, Any]:
         ok = delete_profile(app.state.data_dir, name)
         return {"ok": ok, "profiles": load_profiles(app.state.data_dir)}
+
+    @app.get("/api/observer")
+    def observer_get() -> dict[str, Any]:
+        return load_observer(app.state.data_dir)
+
+    @app.put("/api/observer")
+    def observer_put(payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return save_observer(app.state.data_dir, payload)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+
+    @app.get("/api/astronomy/night")
+    def astronomy_night(date: str | None = None) -> dict[str, Any]:
+        obs = load_observer(app.state.data_dir)
+        lat, lon = obs.get("latitude"), obs.get("longitude")
+        if lat is None or lon is None:
+            raise HTTPException(status_code=400, detail="observer location not set")
+        if date is None:
+            day = (datetime.now(UTC) - timedelta(hours=12)).date()
+        else:
+            try:
+                day = datetime.strptime(date, "%Y-%m-%d").date()
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD") from e
+        return night_info(day, float(lat), float(lon))
 
     @app.get("/api/detection_grid")
     def detection_grid(rows: int = 6, cols: int = 6) -> dict[str, Any]:
@@ -595,6 +685,9 @@ def create_app(
         supervisor.snapshots_dir = str(store.current_snapshots_dir())
         supervisor.clips_dir = str(store.current_clips_dir())
         await asyncio.to_thread(supervisor.start, config)
+        guard = getattr(app.state, "darkness_guard", None)
+        if guard is not None:
+            guard.user_started()
         app.state.health = HealthStatus.model_validate(
             {
                 **app.state.health.model_dump(mode="json"),
@@ -608,6 +701,9 @@ def create_app(
     @app.post("/api/stream/stop")
     async def stream_stop() -> dict[str, Any]:
         await asyncio.to_thread(supervisor.stop)
+        guard = getattr(app.state, "darkness_guard", None)
+        if guard is not None:
+            guard.user_stopped()
         app.state.health = HealthStatus.model_validate(
             {**app.state.health.model_dump(mode="json"), "ingest_state": "STOPPED"}
         )
