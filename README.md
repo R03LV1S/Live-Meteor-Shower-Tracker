@@ -14,26 +14,21 @@ It runs on your own computer. Nothing is uploaded anywhere.
 
 ## Install and start
 
-Pick YOUR operating system. Follow only those steps.
+Pick your operating system. Follow only those steps.
 
 ### Windows
 
-You don't need to install anything else.
-
 1. On this page, click the green **Code** button (top right of the file list), then click **Download ZIP**.
-2. Find the ZIP in your Downloads folder. Right-click it and click **Extract All...**, then **Extract**.
-3. Open the extracted folder.
-4. Double-click **`run.bat`**.
-5. Wait. The first time, a black window downloads a few hundred MB. This can take several minutes. **Leave the black window open** - if you close it, the tracker stops.
-6. When setup finishes, your web browser opens by itself at `http://127.0.0.1:8765`.
+2. Find the ZIP in your Downloads folder. Right-click it and click **Extract All...**, then **Extract**. Click the "show folder once completed" checkbox to automatically open the folder once completed.
+3. Open the extracted folder and Double-click **`run.bat`**.
+4. A black command window will open. Wait. The first time, a black window downloads a few hundred MB. This can take several minutes. **Leave the black window open** - if you close it, the tracker stops. When it asks to put a shortcut on your desktop type Y for yes and press enter.
+5. When setup finishes, your web browser opens by itself at `http://127.0.0.1:8765`. if it does not automatically open your browser, copy the URL and paste it manually.
 
 Done. You should see the dashboard with a big counter that says `Meteor#0`.
 
-The window installs two helper tools (uv and FFmpeg) by itself the first time. You don't need to do anything.
-
 ### macOS
 
-You need the Terminal app once, for one command. It makes the files runnable. You will not need the Terminal again.
+You need the Terminal app once, for one command. It makes the files runnable.
 
 1. On this page, click the green **Code** button, then click **Download ZIP**.
 2. Double-click the ZIP to extract it. A folder appears.
@@ -54,7 +49,7 @@ You need the Terminal app once, for one command. It makes the files runnable. Yo
 
 6. Wait for setup (the first time it downloads a few hundred MB), then your browser opens at `http://127.0.0.1:8765`.
 
-Next time, you don't need the Terminal: open the folder and double-click **`run.command`**.
+Next time, you don't need the Terminal: open the folder and double-click **`run.command`**, or run the shortcut on your desktop/home screen.
 
 ### Linux
 
@@ -72,8 +67,8 @@ Next time, you don't need the Terminal: open the folder and double-click **`run.
 ### When it has started (any OS)
 
 - You should see a dashboard with a big counter that says `Meteor#0`.
-- The black/terminal window is the app itself. **Closing it stops the tracker.** You can minimize it.
-- If your browser did not open, type `http://127.0.0.1:8765` into it yourself.
+- The black/terminal window is the app itself. **Closing it stops the tracker.** You can minimize it if it bothers you.
+- If your browser did not open, type `http://127.0.0.1:8765` yourself in a new tab.
 
 ### Prefer git? (optional)
 
@@ -94,7 +89,7 @@ Find the **Source / Control** box. Pick the tab that matches what you have, then
 
 | What you have | Tab to pick | What to paste |
 | --- | --- | --- |
-| A video file (`.mp4`, `.mkv`, ...) | **Video File** | The full file path. *Windows tip:* hold **Shift**, right-click the file, choose **Copy as path**. |
+| A video file (`.mp4`, `.mkv`, ...) | **Video File** | The full file path. *Windows tip:* right-click the file, choose **Copy as path**. |
 | A YouTube live link | **YouTube / TikTok / Twitch** | The normal watch link. |
 | A TikTok live link | **YouTube / TikTok / Twitch** | The share link. Test it in your browser first; TikTok often blocks bots. |
 | A Twitch channel | **YouTube / TikTok / Twitch** | `https://www.twitch.tv/<channel>` |
@@ -108,7 +103,7 @@ Click **Start**. When it is working, the status line says `running` and the bann
 
 If you see an error, check:
 - Is FFmpeg installed? (The launcher tries to install it.)
-- Is the file path or link correct?
+- Is the file path or URL link correct?
 - Is another app already using the camera?
 
 ### Step 3 - Watch the count
@@ -124,7 +119,6 @@ If you see an error, check:
 
 1. In OBS, add a **Browser Source**.
 2. Set **URL** to `http://127.0.0.1:8765/overlay`.
-3. Set **Width/Height** to your stream size (for example 1920 × 1080).
 
 The overlay has a transparent background, so you can place it anywhere.
 
