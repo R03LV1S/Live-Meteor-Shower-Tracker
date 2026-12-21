@@ -35,6 +35,7 @@ class StreamSupervisor:
         self.on_event = on_event
         self.on_health = on_health
         self.on_state = on_state
+        self.on_sky: Callable[[dict[str, Any]], None] | None = None
         self.data_dir = data_dir
         self.snapshots_dir = snapshots_dir
         self.clips_dir = clips_dir
@@ -359,6 +360,14 @@ class StreamSupervisor:
         typ = item.get("type")
         if typ == "heartbeat":
             return  # liveness ping; the poll loop updates _last_activity
+        if typ == "sky_quality":
+            metrics = item.get("metrics")
+            if isinstance(metrics, dict) and self.on_sky is not None:
+                try:
+                    self.on_sky(metrics)
+                except Exception:
+                    logger.warning("on_sky callback failed", exc_info=True)
+            return
         if typ == "meteor_event":
             payload = item.get("event") or {}
             try:

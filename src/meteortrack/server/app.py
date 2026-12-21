@@ -139,6 +139,7 @@ def create_app(
             app.state.darkness_guard = DarknessGuard(
                 supervisor=lambda: app.state.supervisor,
                 settings=lambda: load_observer(app.state.data_dir),
+                sky=lambda: app.state.sky,
             )
             guard_task = asyncio.create_task(_darkness_guard_loop(app.state.darkness_guard))
         try:
@@ -186,6 +187,15 @@ def create_app(
 
     def _broadcast(envelope: WSEnvelope, *, overlay_only_msg: bool = False) -> None:
         broadcaster.schedule(app.state.loop, envelope, overlay_only=overlay_only_msg)
+
+    app.state.sky = {}
+
+    def on_sky(metrics: dict[str, Any]) -> None:
+        app.state.sky = metrics
+        _broadcast(WSEnvelope(type="stats", payload=metrics))
+
+    if supervisor is not None:
+        supervisor.on_sky = on_sky
 
     def on_event(event: MeteorEvent) -> None:
         stored, accepted = store.add_event(event)
@@ -311,6 +321,10 @@ def create_app(
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         return app.state.health.model_dump(mode="json")
+
+    @app.get("/api/sky")
+    def sky() -> dict[str, Any]:
+        return app.state.sky or {}
 
     @app.get("/api/events")
     def events(limit: int = 100) -> dict[str, Any]:

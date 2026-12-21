@@ -16,7 +16,7 @@ Planned features for astronomy users, grouped by effort. Status: **planned** unl
 
 8. **Physics-based false-positive filter** *(done)* — angular speed, linearity, duration and direction consistency to classify planes, satellites, birds and noise.
 9. **Magnitude and angular-length estimation** *(done: length/speed/relative magnitude; absolute photometry needs calibration)* — per-event length, speed and relative magnitude, included in exports.
-10. **Sky-quality / cloud monitor** — background brightness, star count, SQM-like value, cloud/dawn detection and auto-pause.
+10. **Sky-quality / cloud monitor** *(done)* — background brightness, star count, SQM-like value, cloud/dawn detection and auto-pause.
 11. **FITS capture around events** — raw frames before/after each detection with metadata.
 12. **FOV / pointing calibration wizard** — sensor size, focal length, rotation and centre coordinates to derive field of view and plate scale.
 13. **True frame stabilization** — align frames to a reference with star matching (ECC/ORB); keep Motion guard as the fallback for shakes.

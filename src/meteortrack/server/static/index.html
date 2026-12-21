@@ -153,8 +153,10 @@
         <input id="obsLon" type="number" min="-180" max="180" step="0.0001" style="width:110px" />
         <button id="obsSave" class="secondary" data-i18n="counter.save">Save</button>
         <label><input type="checkbox" id="obsAutoPause" /> <span data-i18n="sky.autoPause">Pause outside darkness</span></label>
+        <label><input type="checkbox" id="obsPauseClouds" /> <span data-i18n="sky.pauseClouds">Pause when cloudy</span></label>
       </div>
       <div class="muted" id="skyShowers" style="font-size:13px;margin-top:6px"></div>
+      <div class="muted" id="skyQuality" style="font-size:13px;margin-top:6px"></div>
       <p class="muted" id="skyNoLocation" data-i18n="sky.noLocation" style="font-size:12px">Set your latitude and longitude to see tonight's sky.</p>
       <div id="skyPanel" hidden>
         <div class="row" style="font-size:13px;gap:16px;">

@@ -34,6 +34,7 @@ def load_observer(data_dir: str | Path) -> dict[str, Any]:
         "latitude": _valid_coord(data.get("latitude"), -90.0, 90.0),
         "longitude": _valid_coord(data.get("longitude"), -180.0, 180.0),
         "auto_pause": bool(data.get("auto_pause", False)),
+        "pause_on_clouds": bool(data.get("pause_on_clouds", False)),
     }
 
 
@@ -44,7 +45,12 @@ def save_observer(data_dir: str | Path, payload: dict[str, Any]) -> dict[str, An
     lon = _valid_coord(payload.get("longitude"), -180.0, 180.0)
     if lat is None or lon is None:
         raise ValueError("latitude must be -90..90 and longitude -180..180")
-    out = {"latitude": lat, "longitude": lon, "auto_pause": bool(payload.get("auto_pause", False))}
+    out = {
+        "latitude": lat,
+        "longitude": lon,
+        "auto_pause": bool(payload.get("auto_pause", False)),
+        "pause_on_clouds": bool(payload.get("pause_on_clouds", False)),
+    }
     p = _path(data_dir)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")

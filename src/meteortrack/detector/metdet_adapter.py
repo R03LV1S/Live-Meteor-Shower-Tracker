@@ -23,6 +23,7 @@ from meteortrack.runtime.providers import (
     provider_key_for_metdetpy,
     resolve_provider,
 )
+from meteortrack.sky_quality import SkyMonitor, measure_frame
 
 logger = logging.getLogger(__name__)
 
@@ -971,6 +972,8 @@ def worker_main(
         # Liveness heartbeat: the supervisor's stall watchdog treats a silent
         # worker as hung. Cheap: <=1 item / 5 s, never blocks the detect loop.
         last_heartbeat = 0.0
+        last_sky = 0.0
+        sky_monitor = SkyMonitor()
 
         start_frame = video_loader.start_frame
         end_frame = video_loader.end_frame
@@ -1003,6 +1006,19 @@ def worker_main(
                     ring.append((int(i), x.copy()))
                 except Exception:
                     pass
+
+            # Sky quality: cheap sample every ~2 s for the dashboard/guard.
+            _now_sky = time.monotonic()
+            if _now_sky - last_sky >= 2.0:
+                try:
+                    metrics = sky_monitor.update(measure_frame(x))
+                    metrics["at_utc"] = (
+                        utc_now().isoformat(timespec="seconds").replace("+00:00", "Z")
+                    )
+                    _qput({"type": "sky_quality", "metrics": metrics}, timeout=0.05)
+                except Exception:
+                    logger.debug("sky quality measurement failed", exc_info=True)
+                last_sky = _now_sky
 
             # Hot-swap exclusion mask if the user saved/deleted it mid-stream.
             changed, new_mask = mask_watcher.poll()

@@ -792,6 +792,7 @@ async function refresh() {
   const o = await api('/api/overlay/state');
   const ovText = o.text || 'Meteor#0';
   setPreviewCountText(ovText);
+  try { await loadSkyQuality(); } catch {}
   try { gridData = await api('/api/detection_grid'); } catch {}
   renderGrid();
   const ev = await api('/api/events?limit=200');
@@ -1286,6 +1287,7 @@ async function loadSky() {
   if (typeof obs.latitude === 'number') document.getElementById('obsLat').value = obs.latitude;
   if (typeof obs.longitude === 'number') document.getElementById('obsLon').value = obs.longitude;
   document.getElementById('obsAutoPause').checked = !!obs.auto_pause;
+  document.getElementById('obsPauseClouds').checked = !!obs.pause_on_clouds;
   const hasLoc = typeof obs.latitude === 'number' && typeof obs.longitude === 'number';
   document.getElementById('skyNoLocation').hidden = hasLoc;
   document.getElementById('skyPanel').hidden = !hasLoc;
@@ -1304,7 +1306,7 @@ async function loadSky() {
 document.getElementById('obsSave').onclick = async () => {
   const lat = parseFloat(document.getElementById('obsLat').value);
   const lon = parseFloat(document.getElementById('obsLon').value);
-  const r = await api('/api/observer', {method:'PUT', body: JSON.stringify({latitude: lat, longitude: lon, auto_pause: document.getElementById('obsAutoPause').checked})});
+  const r = await api('/api/observer', {method:'PUT', body: JSON.stringify({latitude: lat, longitude: lon, auto_pause: document.getElementById('obsAutoPause').checked, pause_on_clouds: document.getElementById('obsPauseClouds').checked})});
   if (r && r.detail) { showToast(String(r.detail), 'err'); return; }
   showToast(t('sky.locationSaved'), 'ok');
   loadSky();
@@ -1319,8 +1321,23 @@ async function loadShowers() {
   el.textContent = '☄️ ' + t('sky.showers') + ': ' + d.active.slice(0, 4)
     .map((s) => s.name + ' (' + s.code + ', ZHR ' + s.zhr + ')').join(' · ');
 }
+async function loadSkyQuality() {
+  const m = await api('/api/sky');
+  const el = document.getElementById('skyQuality');
+  if (!m || m.detail || !m.status) {
+    el.textContent = '';
+    return;
+  }
+  const icon = { clear: '✨', cloudy: '☁️', dawn: '🌅', daylight: '🌞', unknown: '❔' }[m.status] || '❔';
+  const bits = [icon + ' ' + m.status];
+  if (m.background != null) bits.push('bg ' + m.background);
+  if (m.stars != null) bits.push('stars ' + m.stars);
+  if (m.sqm_like != null) bits.push('SQM~' + m.sqm_like);
+  el.textContent = t('sky.quality') + ': ' + bits.join(' · ');
+}
 loadSky();
 loadShowers();
+loadSkyQuality();
 
 // ---- Sound alerts ----
 const alertPrefsKey = 'meteortrack.alertPrefs';

@@ -142,6 +142,8 @@ In the **Sky & darkness** card, enter your latitude and longitude once and click
 
 Tick **Pause outside darkness** if you want capture to stop automatically when the sky is not fully dark and start again at dusk.
 
+While a stream is running, the card also shows **live sky quality** from the camera frames: background level, star count, a clear/cloudy/dawn status, and an SQM-like number. That number is a relative proxy, not a calibrated mag/arcsec² reading. Tick **Pause when cloudy** to stop capture after about 3 minutes of clouds; it retries every 15 minutes.
+
 ### 7. Exports for each night
 
 In **Events / history**, every date header has **CSV** and **IMO** links beside the highlights export:
