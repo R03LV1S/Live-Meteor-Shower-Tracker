@@ -10,10 +10,10 @@
     #wrap { width:100vw; height:100vh; display:flex; align-items:flex-start; justify-content:flex-start; padding:16px; box-sizing:border-box; }
     #counter {
       font-size:48px; font-weight:700; color:#ffffff;
-      transition: transform 120ms ease;
       white-space: nowrap;
     }
-    #counter.pulse { transform: scale(1.08); }
+    #counter.pulse { animation: meteorPop 320ms ease; }
+    @keyframes meteorPop { 0% { transform: scale(1); } 35% { transform: scale(1.12); } 100% { transform: scale(1); } }
   </style>
 </head>
 <body>
@@ -49,6 +49,15 @@
       el.style.whiteSpace = 'normal';
     }
     let animateEnabled = true;
+    let lastAnimateSetting = null;
+    let pulseTimer = null;
+    function pulseCounter() {
+      el.classList.remove('pulse');
+      void el.offsetWidth;
+      el.classList.add('pulse');
+      clearTimeout(pulseTimer);
+      pulseTimer = setTimeout(() => el.classList.remove('pulse'), 360);
+    }
     function glowFilter(glow, level) {
       const g = glow || '#4F8CFF';
       if (level === 'off') return 'none';
@@ -62,6 +71,16 @@
       if (!s || testMode) return;
       el.style.fontFamily = s.font || 'Arial';
       el.style.fontSize = (Number.isFinite(s.size) ? s.size : 48) + 'px';
+      el.style.fontWeight = s.bold ? '900' : '400';
+      el.style.fontStyle = s.italic ? 'italic' : 'normal';
+      const strokeW = Number(s.outline_width) || 0;
+      el.style.webkitTextStroke =
+        strokeW > 0 ? strokeW + 'px ' + (s.outline_color || '#000000') : '';
+      const borderW = Number(s.border_width) || 0;
+      el.style.border =
+        borderW > 0 ? borderW + 'px solid ' + (s.border_color || '#4F8CFF') : 'none';
+      el.style.borderRadius = (Number(s.border_radius) || 0) + 'px';
+      el.style.padding = borderW > 0 ? '6px 12px' : '0';
       const tc = Array.isArray(s.text_colors)
         ? s.text_colors.filter((c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c))
         : [];
@@ -81,17 +100,17 @@
       el.style.filter = glowFilter(s.glow || '#4F8CFF', s.glow_level || 'medium');
       wrap.style.justifyContent =
         s.align === 'center' ? 'center' : (s.align === 'right' ? 'flex-end' : 'flex-start');
-      animateEnabled = s.animate !== false;
+      const nextAnimate = s.animate !== false;
+      if (nextAnimate && lastAnimateSetting === false) pulseCounter();
+      animateEnabled = nextAnimate;
+      lastAnimateSetting = nextAnimate;
     }
 
     let lastCount = null;
     function renderText(text, count) {
       el.textContent = text;
       if (animateEnabled && lastCount !== null && typeof count === 'number' && count > lastCount) {
-        el.classList.remove('pulse');
-        void el.offsetWidth;
-        el.classList.add('pulse');
-        setTimeout(() => el.classList.remove('pulse'), 180);
+        pulseCounter();
       }
       if (typeof count === 'number') lastCount = count;
     }

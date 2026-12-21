@@ -49,6 +49,7 @@
         <input id="baseOffset" type="number" value="0" style="width:100px" />
         <button id="setOffset" class="secondary" data-i18n="counter.setOffset">Set Starting Number</button>
         <button id="reset" class="secondary" data-i18n="counter.reset">Reset</button>
+        <span class="help" tabindex="0" role="note" data-i18n-tip="tip.manualCount" data-tip="Fix the count by hand: -1 / +1 change it by one, Set Starting Number begins at any value, Reset returns to zero.">?</span>
       </div>
       <div class="row">
         <label data-i18n="counter.mode">Mode</label>
@@ -56,9 +57,10 @@
           <option value="auto_with_undo" data-i18n="counter.modeAuto">Auto (with undo)</option>
           <option value="confirm_required" data-i18n="counter.modeConfirm">Confirm first</option>
         </select>
+        <span class="help" tabindex="0" role="note" data-i18n-tip="tip.mode" data-tip="Auto counts each meteor at once (Reject undoes it). Confirm first waits for you to approve each one.">?</span>
         <button id="saveConfig" class="secondary" data-i18n="counter.save">Save</button>
       </div>
-      <div class="muted" style="font-size:12px"><span data-i18n="counter.counterFile">Counter file:</span> <code>data/meteor_count.txt</code></div>
+      <div class="muted" style="font-size:12px"><span data-i18n="counter.counterFile">Counter file:</span> <code>data/meteor_count.txt</code> <span class="help" tabindex="0" role="note" data-i18n-tip="tip.counterFile" data-tip="A plain text file with the current count, so other apps (like an OBS text source) can read it.">?</span></div>
       <h3 data-i18n="counter.preview">Overlay preview</h3>
       <div id="overlayPreview" class="overlay-preview"><span id="overlayText" class="overlay-preview-text">Meteor#0</span></div>
     </section>
@@ -75,7 +77,7 @@
         <input id="source" data-i18n-placeholder="source.placeholder" placeholder="File path / URL / device name" style="flex:1; min-width:260px" />
       </div>
       <div class="row" id="cookiesRow" hidden>
-        <label data-i18n="source.cookies" data-i18n-title="source.cookiesTip" title="If YouTube or TikTok refuses to load, pick a browser you are signed into. Your login is never saved or shared.">Browser cookies</label>
+        <label data-i18n="source.cookies">Browser cookies</label>
         <select id="cookiesBrowser" style="min-width:170px">
           <option value="">None (disabled)</option>
           <option value="chrome">Chrome</option>
@@ -88,15 +90,17 @@
           <option value="vivaldi">Vivaldi</option>
           <option value="safari">Safari</option>
         </select>
-        <span class="muted" style="font-size:11px" data-i18n="source.cookiesHint">(Optional — pick your browser if YouTube or TikTok fails to load)</span>
+        <span class="help" tabindex="0" role="note" data-i18n-tip="source.cookiesTip" data-tip="Only needed when YouTube or TikTok asks you to sign in or says 'not a bot'. Pick the browser where you are already logged in. The app borrows that login to play the stream. It is never saved or shared.">?</span>
+        <span class="muted" style="font-size:11px" data-i18n="source.cookiesHint">(Optional) Only if YouTube or TikTok won't play</span>
       </div>
       <div class="row">
         <label data-i18n="source.clipQuality">Clip quality</label>
-        <select id="clipQuality" data-i18n-title="source.clipQualityTip" title="Low = working-resolution clips (cheap, for verifying counts). 2K / 4K = source-resolution frames capped at 1440p/2160p (never upscaled) for sharp highlight edits. Detection speed is unaffected.">
+        <select id="clipQuality">
           <option value="low" selected data-i18n="source.clipLow">Low (counting)</option>
           <option value="2k">2K (1440p)</option>
           <option value="4k">4K (2160p)</option>
         </select>
+        <span class="help" tabindex="0" role="note" data-i18n-tip="source.clipQualityTip" data-tip="Low = working-resolution clips (cheap, for verifying counts). 2K / 4K = source-resolution frames capped at 1440p/2160p (never upscaled) for sharp highlight edits. Detection speed is unaffected.">?</span>
         <button id="startBtn" data-i18n="source.start">Start</button>
         <button id="stopBtn" class="danger" data-i18n="source.stop">Stop</button>
       </div>
@@ -111,10 +115,12 @@
             <option value="cuda:0">GPU — NVIDIA CUDA</option>
             <option value="coreml">GPU — Apple CoreML</option>
           </select>
+          <span class="help" tabindex="0" role="note" data-i18n-tip="tip.provider" data-tip="Which engine runs the detection. Auto picks the best option for your computer.">?</span>
           <label data-i18n="source.confidence">Confidence</label>
           <input id="confidenceSlider" type="range" min="0.1" max="0.95" step="0.05" value="0.5" style="width:110px" />
           <input id="confidence" type="number" min="0" max="1" step="0.05" value="0.5" style="width:74px" />
-          <label><input type="checkbox" id="motionGuard" checked /> <span data-i18n="source.motionGuard">Motion guard</span> <span class="help" data-i18n-tip="source.motionGuardTip" data-tip="Suppresses false 'meteors' while the CAMERA itself moves (pan/tilt/zoom/shake make every star look like a streak). Real meteors are still counted. Leave ON for handheld or PTZ cameras.">?</span></label>
+          <span class="help" tabindex="0" role="note" data-i18n-tip="tip.confidence" data-tip="How sure the detector must be before it counts a streak. Lower = more meteors but more false alarms. Higher = fewer, safer counts.">?</span>
+          <label><input type="checkbox" id="motionGuard" checked /> <span data-i18n="source.motionGuard">Motion guard</span> <span class="help" tabindex="0" role="note" data-i18n-tip="source.motionGuardTip" data-tip="Suppresses false 'meteors' while the CAMERA itself moves (pan/tilt/zoom/shake make every star look like a streak). Real meteors are still counted. Leave ON for handheld or PTZ cameras.">?</span></label>
         </div>
         <div class="row">
           <input id="profileName" data-i18n-placeholder="source.profileName" placeholder="profile name" style="width:150px" />
@@ -133,8 +139,9 @@
       <h2 data-i18n="style.title">Overlay style</h2>
       <div id="stylePreview" class="overlay-preview" style="margin-bottom:12px"><span id="stylePreviewText" class="overlay-preview-text">Meteor#0</span></div>
       <div class="row">
-        <label data-i18n="counter.label" data-i18n-title="counter.labelTip" title="The text shown before the number. Just type it — the number is added automatically. Spaces and colons are kept exactly.">Label</label>
+        <label data-i18n="counter.label">Label</label>
         <input id="formatTemplate" value="Meteor#" style="width:220px" />
+        <span class="help" tabindex="0" role="note" data-i18n-tip="counter.labelTip" data-tip="The text shown before the number. Just type it — the number is added automatically. Spaces and colons are kept exactly.">?</span>
         <span class="muted" id="labelPreview" style="font-size:12px"></span>
       </div>
       <div class="row" style="margin:4px 0;">
@@ -145,8 +152,31 @@
         <label data-i18n="style.font">Font</label>
         <select id="ovFont"></select>
         <input id="ovFontCustom" data-i18n-placeholder="style.fontCustom" placeholder="or type any installed font" style="width:190px" />
-        <label data-i18n="style.text" data-i18n-title="style.colorTip" title="Click to open your system color wheel">Text</label>
+        <label data-i18n="style.colors">Colors</label>
+        <select id="ovColorCount" style="width:64px">
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+        </select>
         <input type="color" id="ovColor" value="#ffffff" style="width:44px;height:34px;padding:2px" />
+        <input type="color" id="ovColor2" value="#4f8cff" style="width:44px;height:34px;padding:2px" hidden />
+        <input type="color" id="ovColor3" value="#ff71ce" style="width:44px;height:34px;padding:2px" hidden />
+        <label><input type="checkbox" id="ovBold" checked /> <span data-i18n="style.bold">Bold</span></label>
+        <label><input type="checkbox" id="ovItalic" /> <span data-i18n="style.italic">Italic</span></label>
+      </div>
+      <div class="row">
+        <label data-i18n="style.outline">Outline</label>
+        <input type="color" id="ovOutlineColor" value="#000000" style="width:44px;height:34px;padding:2px" />
+        <label data-i18n="style.width">Width</label>
+        <input id="ovOutlineWidth" type="number" min="0" max="10" value="0" style="width:70px" />
+        <label data-i18n="style.border">Border</label>
+        <input type="color" id="ovBorderColor" value="#4f8cff" style="width:44px;height:34px;padding:2px" />
+        <label data-i18n="style.width">Width</label>
+        <input id="ovBorderWidth" type="number" min="0" max="20" value="0" style="width:70px" />
+        <label data-i18n="style.radius">Radius</label>
+        <input id="ovBorderRadius" type="number" min="0" max="40" value="12" style="width:70px" />
+      </div>
+      <div class="row">
         <label data-i18n="style.glow" data-i18n-title="style.colorTip" title="Click to open your system color wheel">Glow</label>
         <input type="color" id="ovGlow" value="#4f8cff" style="width:44px;height:34px;padding:2px" />
         <label data-i18n="style.effect" title="Glow effect strength">Effect</label>
@@ -187,6 +217,7 @@
         <button id="maskSaveBtn" data-i18n="mask.save">Save mask</button>
         <button id="maskDeleteBtn" class="danger" data-i18n="mask.delete">Delete mask</button>
         <span id="maskStatus" class="muted"></span>
+        <span class="help" tabindex="0" role="note" data-i18n-tip="tip.maskPaint" data-tip="Paint exclude marks areas that should never count (trees, roofs, lights). Erase removes paint. Save applies it live in about a second.">?</span>
       </div>
       <div id="maskCanvasWrap" style="position:relative; display:inline-block; max-width:100%; border:1px solid var(--border); border-radius:8px; overflow:hidden;">
         <canvas id="maskBg" style="display:block; max-width:100%;"></canvas>
@@ -202,8 +233,8 @@
     <section class="card full-span" data-tab-group="maskmap">
       <h2><span data-i18n="map.title">Detection map</span> <span class="sub-muted" data-i18n="map.subtitle">(where in the frame each streak was seen — click a cell to filter events)</span></h2>
       <div class="row" style="margin:4px 0;">
-        <label><input type="checkbox" id="toggleHighlight" checked /> <span data-i18n="map.highlight">Cell highlighting</span></label>
-        <label><input type="checkbox" id="toggleHotZones" /> <span data-i18n="map.hot">Hot zones (most active cells)</span></label>
+        <label><input type="checkbox" id="toggleHighlight" checked /> <span data-i18n="map.highlight">Cell highlighting</span> <span class="help" tabindex="0" role="note" data-i18n-tip="tip.cellHighlight" data-tip="Colors each cell by how many meteors were seen there. Click a cell to show only its events.">?</span></label>
+        <label><input type="checkbox" id="toggleHotZones" /> <span data-i18n="map.hot">Hot zones (where meteors appear most)</span> <span class="help" tabindex="0" role="note" data-i18n-tip="tip.hotZones" data-tip="Colors the busiest cells from blue to red and lists the top 5. Use it to aim your camera where most meteors appear.">?</span></label>
         <span class="muted" id="hotZoneList"></span>
       </div>
       <div id="gridMap"></div>
@@ -211,11 +242,12 @@
     </section>
 
     <section class="card full-span" data-tab-group="live">
-      <h2 data-i18n="events.title">Events / history</h2>
+      <h2><span data-i18n="events.title">Events / history</span> <span class="help" tabindex="0" role="note" data-i18n-tip="tip.events" data-tip="One row per detected meteor: time, position in the video, grid cell and confidence. Reject a row to remove a false one.">?</span></h2>
       <div class="row" style="margin:4px 0;">
         <button id="deleteSelectedBtn" class="danger">Delete selected (0)</button>
         <button id="clearHistoryBtn" class="danger" data-i18n="events.clearHistory">Clear history</button>
         <span class="muted" style="font-size:12px" data-i18n="events.hint">History is grouped by date (each stream start adds a run folder under the date). Clear a date, selected rows, or everything.</span>
+        <span class="help" tabindex="0" role="note" data-i18n-tip="tip.exportHighlights" data-tip="Joins this night's clips into one video (or a zip when they cannot be joined). Deleted events are skipped.">?</span>
       </div>
       <div style="overflow-x:auto;">
       <table>

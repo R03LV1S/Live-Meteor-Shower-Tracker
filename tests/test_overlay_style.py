@@ -22,6 +22,13 @@ def test_roundtrip(tmp_path: Path) -> None:
             "size": 96,
             "align": "center",
             "animate": False,
+            "bold": False,
+            "italic": True,
+            "outline_color": "#112233",
+            "outline_width": 3,
+            "border_color": "#445566",
+            "border_width": 5,
+            "border_radius": 18,
         },
     )
     s = ov.load_style(tmp_path)
@@ -32,6 +39,13 @@ def test_roundtrip(tmp_path: Path) -> None:
     assert s["size"] == 96
     assert s["align"] == "center"
     assert s["animate"] is False
+    assert s["bold"] is False
+    assert s["italic"] is True
+    assert s["outline_color"] == "#112233"
+    assert s["outline_width"] == 3
+    assert s["border_color"] == "#445566"
+    assert s["border_width"] == 5
+    assert s["border_radius"] == 18
 
 
 def test_partial_save_merges_defaults(tmp_path: Path) -> None:
@@ -55,6 +69,16 @@ def test_partial_save_merges_defaults(tmp_path: Path) -> None:
         {"align": "middle"},
         {"font": "<script>"},
         {"font": "a" * 65},
+        {"outline_color": "red"},
+        {"border_color": "#12345"},
+        {"outline_width": -1},
+        {"outline_width": 11},
+        {"outline_width": "wide"},
+        {"border_width": 21},
+        {"border_width": "wide"},
+        {"border_radius": -1},
+        {"border_radius": 41},
+        {"border_radius": "round"},
     ],
 )
 def test_validation_rejects_bad(tmp_path: Path, bad: dict) -> None:

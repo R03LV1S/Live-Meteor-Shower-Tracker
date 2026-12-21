@@ -680,10 +680,7 @@ async function refresh() {
   document.getElementById('stopBtn').disabled = !s.running;
   const o = await api('/api/overlay/state');
   const ovText = o.text || 'Meteor#0';
-  document.getElementById('countText').textContent = ovText;
-  document.getElementById('overlayText').textContent = ovText;
-  const spt = document.getElementById('stylePreviewText');
-  if (spt) spt.textContent = ovText;
+  setPreviewCountText(ovText);
   try { gridData = await api('/api/detection_grid'); } catch {}
   renderGrid();
   const ev = await api('/api/events?limit=200');
@@ -710,7 +707,26 @@ const OV_SCHEMES = [
   { name: 'Neon', text: ['#ff00ff', '#00ffff', '#ffff00'], glow: '#ff00ff' },
   { name: 'Gold', text: ['#fff3b0', '#ffd700', '#b8860b'], glow: '#ffb700' },
 ];
-let appliedTextColors = null; // 2-3 color gradient text from a scheme, or null
+const COLOR_SLOT_IDS = ['ovColor', 'ovColor2', 'ovColor3'];
+function colorCount() {
+  return parseInt(document.getElementById('ovColorCount').value, 10) || 1;
+}
+function colorSlotValues() {
+  return COLOR_SLOT_IDS.map((id) => document.getElementById(id).value);
+}
+function syncColorSlots() {
+  const n = colorCount();
+  document.getElementById('ovColor2').hidden = n < 2;
+  document.getElementById('ovColor3').hidden = n < 3;
+}
+function setColorSlots(colors) {
+  const list = (colors || []).slice(0, 3);
+  COLOR_SLOT_IDS.forEach((id, i) => {
+    document.getElementById(id).value = list[i] || list[0] || '#ffffff';
+  });
+  document.getElementById('ovColorCount').value = String(Math.max(1, list.length || 1));
+  syncColorSlots();
+}
 for (const sc of OV_SCHEMES) {
   const b = document.createElement('button');
   b.className = 'secondary';
@@ -721,8 +737,7 @@ for (const sc of OV_SCHEMES) {
   b.textContent = sc.name;
   b.title = 'Apply ' + sc.name + ' gradient text + glow, then Save';
   b.onclick = () => {
-    appliedTextColors = sc.text.slice();
-    document.getElementById('ovColor').value = sc.text[0];
+    setColorSlots(sc.text);
     document.getElementById('ovGlow').value = sc.glow;
     applyPreviewStyle();
   };
@@ -745,10 +760,19 @@ function ovGlowFilter(glow, level) {
   return 'drop-shadow(0 0 8px ' + g + ') drop-shadow(0 0 18px ' + g + ')';
 }
 function currentOverlayStyle() {
+  const n = colorCount();
+  const colors = colorSlotValues().slice(0, n);
   return {
     font: document.getElementById('ovFontCustom').value.trim() || ovFontSel.value,
-    color: document.getElementById('ovColor').value,
-    text_colors: appliedTextColors || [],
+    color: colors[0],
+    text_colors: n >= 2 ? colors : [],
+    bold: document.getElementById('ovBold').checked,
+    italic: document.getElementById('ovItalic').checked,
+    outline_color: document.getElementById('ovOutlineColor').value,
+    outline_width: parseInt(document.getElementById('ovOutlineWidth').value || '0', 10),
+    border_color: document.getElementById('ovBorderColor').value,
+    border_width: parseInt(document.getElementById('ovBorderWidth').value || '0', 10),
+    border_radius: parseInt(document.getElementById('ovBorderRadius').value || '0', 10),
     glow: document.getElementById('ovGlow').value,
     glow_level: document.getElementById('ovGlowLevel').value,
     size: parseInt(document.getElementById('ovSize').value || '48', 10),
@@ -762,6 +786,14 @@ function _applyStyleToPreview(textId, boxId, s) {
   if (!t || !prev) return;
   t.style.fontFamily = s.font;
   t.style.fontSize = (Number.isFinite(s.size) ? s.size : 48) + 'px';
+  t.style.fontWeight = s.bold ? '900' : '400';
+  t.style.fontStyle = s.italic ? 'italic' : 'normal';
+  const strokeW = Number(s.outline_width) || 0;
+  t.style.webkitTextStroke = strokeW > 0 ? strokeW + 'px ' + (s.outline_color || '#000000') : '';
+  const borderW = Number(s.border_width) || 0;
+  t.style.border = borderW > 0 ? borderW + 'px solid ' + (s.border_color || '#4F8CFF') : 'none';
+  t.style.borderRadius = (Number(s.border_radius) || 0) + 'px';
+  t.style.padding = borderW > 0 ? '6px 12px' : '0';
   if (Array.isArray(s.text_colors) && s.text_colors.length >= 2) {
     t.style.backgroundImage = 'linear-gradient(90deg, ' + s.text_colors.join(', ') + ')';
     t.style.webkitBackgroundClip = 'text';
@@ -783,6 +815,27 @@ function applyPreviewStyle() {
   _applyStyleToPreview('overlayText', 'overlayPreview', s);
   _applyStyleToPreview('stylePreviewText', 'stylePreview', s);
 }
+let _lastPreviewCount = null;
+function pulseAnimatedPreviews() {
+  if (!document.getElementById('ovAnimate').checked) return;
+  for (const id of ['overlayText', 'stylePreviewText']) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+  }
+}
+function setPreviewCountText(ovText) {
+  document.getElementById('countText').textContent = ovText;
+  document.getElementById('overlayText').textContent = ovText;
+  const spt = document.getElementById('stylePreviewText');
+  if (spt) spt.textContent = ovText;
+  const m = String(ovText).match(/\d+$/);
+  const n = m ? parseInt(m[0], 10) : null;
+  if (_lastPreviewCount !== null && n !== null && n > _lastPreviewCount) pulseAnimatedPreviews();
+  _lastPreviewCount = n;
+}
 async function loadOverlayStyle() {
   try {
     const s = await api('/api/overlay/style');
@@ -790,8 +843,14 @@ async function loadOverlayStyle() {
     if (OV_FONTS.includes(s.font)) { ovFontSel.value = s.font; document.getElementById('ovFontCustom').value = ''; }
     else { document.getElementById('ovFontCustom').value = s.font; }
     const tc = Array.isArray(s.text_colors) ? s.text_colors.filter((c) => /^#[0-9a-f]{6}$/i.test(String(c))) : [];
-    appliedTextColors = tc.length >= 2 ? tc : null;
-    document.getElementById('ovColor').value = appliedTextColors ? appliedTextColors[0] : (s.color || '#ffffff');
+    setColorSlots(tc.length >= 2 ? tc : [s.color || '#ffffff']);
+    document.getElementById('ovBold').checked = s.bold !== false;
+    document.getElementById('ovItalic').checked = !!s.italic;
+    document.getElementById('ovOutlineColor').value = s.outline_color || '#000000';
+    document.getElementById('ovOutlineWidth').value = s.outline_width ?? 0;
+    document.getElementById('ovBorderColor').value = s.border_color || '#4F8CFF';
+    document.getElementById('ovBorderWidth').value = s.border_width ?? 0;
+    document.getElementById('ovBorderRadius').value = s.border_radius ?? 12;
     document.getElementById('ovGlow').value = s.glow;
     document.getElementById('ovGlowLevel').value = s.glow_level;
     document.getElementById('ovSize').value = s.size;
@@ -808,12 +867,14 @@ document.getElementById('saveStyleBtn').onclick = async () => {
   showToast(t('toast.styleSaved'), 'ok');
   refresh();
 };
-for (const id of ['ovFont','ovFontCustom','ovColor','ovGlow','ovGlowLevel','ovSize','ovAlign','ovAnimate']) {
+document.getElementById('ovColorCount').addEventListener('change', () => { syncColorSlots(); applyPreviewStyle(); });
+for (const id of ['ovFont','ovFontCustom','ovColor','ovColor2','ovColor3','ovBold','ovItalic','ovOutlineColor','ovOutlineWidth','ovBorderColor','ovBorderWidth','ovBorderRadius','ovGlow','ovGlowLevel','ovSize','ovAlign','ovAnimate']) {
   document.getElementById(id).addEventListener('input', applyPreviewStyle);
   document.getElementById(id).addEventListener('change', applyPreviewStyle);
 }
-// Manually editing the single color picker drops back to solid-color text.
-document.getElementById('ovColor').addEventListener('input', () => { appliedTextColors = null; });
+document.getElementById('ovAnimate').addEventListener('change', () => {
+  if (document.getElementById('ovAnimate').checked) pulseAnimatedPreviews();
+});
 loadOverlayStyle();
 
 // ---- Exclusion mask editor ----

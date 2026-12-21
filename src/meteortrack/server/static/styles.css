@@ -52,6 +52,8 @@ td { border-bottom:1px solid var(--border); padding:8px 8px; text-align:start; v
 tbody tr:hover { background:var(--row-hover); }
 #overlayPreview, .overlay-preview { background: linear-gradient(45deg,#1a2447,#111a33); border-radius:10px; padding:16px; min-height:80px; display:flex; align-items:center; border:1px solid var(--border); }
 #overlayText, .overlay-preview-text { font-size:48px; font-weight:700; color:#fff; text-shadow: 0 0 8px #4F8CFF, 0 0 18px #4F8CFF; }
+@keyframes previewPop { 0% { transform: scale(1); } 35% { transform: scale(1.12); } 100% { transform: scale(1); } }
+.overlay-preview-text.pop { animation: previewPop 320ms ease; }
 .full-span { grid-column: 1 / -1; }
 .sub-muted { font-size:12px; font-weight:400; color:var(--muted); }
 .adv-box { margin-top:10px; border:1px solid var(--border); border-radius:10px; padding:10px 14px; background:var(--card-elev); }
@@ -84,6 +86,8 @@ img.thumb { cursor:zoom-in; }
 .lb-close { position:absolute; top:-12px; right:-12px; background:var(--danger); z-index:1; }
 .help { display:inline-block; width:15px; height:15px; line-height:15px; text-align:center; border-radius:50%; background:var(--btn2); color:var(--help-text); font-size:10px; font-weight:700; cursor:help; position:relative; vertical-align:middle; }
 .help:hover::after, .help:focus::after { content: attr(data-tip); position:absolute; left:20px; top:-6px; width:280px; background:var(--tip-bg); border:1px solid var(--cell-border); border-radius:6px; padding:8px 10px; font-size:11px; font-weight:400; line-height:1.45; color:var(--text); z-index:60; text-align:left; box-shadow:0 4px 14px rgba(0,0,0,0.5); }
+.help:focus-visible { outline:2px solid var(--btn); outline-offset:1px; }
+[dir="rtl"] .help:hover::after, [dir="rtl"] .help:focus::after { left:auto; right:20px; text-align:right; }
 .banner { display:flex; align-items:center; gap:10px; padding:10px 20px; font-weight:600; font-size:14px; }
 .banner .dot { width:10px; height:10px; border-radius:50%; background:currentColor; flex:0 0 auto; }
 .banner.stopped { background:var(--banner-stopped-bg); color:var(--banner-stopped-fg); }

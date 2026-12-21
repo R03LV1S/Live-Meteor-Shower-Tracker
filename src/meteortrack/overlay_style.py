@@ -37,6 +37,13 @@ DEFAULTS: dict[str, Any] = {
     "size": 48,
     "align": "left",
     "animate": True,
+    "bold": True,
+    "italic": False,
+    "outline_color": "#000000",
+    "outline_width": 0,
+    "border_color": "#4F8CFF",
+    "border_width": 0,
+    "border_radius": 12,
 }
 
 
@@ -113,6 +120,27 @@ def save_style(data_dir: str | Path, style: dict[str, Any]) -> dict[str, Any]:
     clean["align"] = align
 
     clean["animate"] = bool(style.get("animate", DEFAULTS["animate"]))
+    clean["bold"] = bool(style.get("bold", DEFAULTS["bold"]))
+    clean["italic"] = bool(style.get("italic", DEFAULTS["italic"]))
+
+    for key in ("outline_color", "border_color"):
+        val = str(style.get(key, DEFAULTS[key])).strip()
+        if not _HEX_RE.match(val):
+            raise ValueError(f"{key} must be a #rrggbb hex color")
+        clean[key] = val
+
+    for key, lo, hi in (
+        ("outline_width", 0, 10),
+        ("border_width", 0, 20),
+        ("border_radius", 0, 40),
+    ):
+        try:
+            num = int(style.get(key, DEFAULTS[key]))
+        except (TypeError, ValueError):
+            raise ValueError(f"{key} must be an integer") from None
+        if not lo <= num <= hi:
+            raise ValueError(f"{key} must be between {lo} and {hi}")
+        clean[key] = num
 
     with _lock:
         p = _path(data_dir)
