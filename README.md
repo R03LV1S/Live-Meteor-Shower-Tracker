@@ -12,7 +12,7 @@ It runs on your own computer. Nothing is uploaded anywhere.
 - Internet the first time you start it (it downloads what it needs)
 - That's it. The launcher installs the rest for you.
 
-## Install and start (easiest way)
+## Install and Start guide
 
 ### Windows - no extra programs to install
 
