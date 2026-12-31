@@ -166,7 +166,7 @@ Click **Stop**, then close the black terminal window.
 | The overlay is blank in OBS but fine in your browser | Put `http://127.0.0.1:8765/overlay?test=1` in the OBS Browser Source. A red box with "OVERLAY LOADED" means the page loads (fix layer order or visibility). No red box means the source is not loading (check the URL, then Refresh). |
 | "Port 8765 is already in use" | Another program is using that port. Run `uv run meteor-track --port 9000` and open `http://127.0.0.1:9000`. |
 | A YouTube/TikTok/Twitch/Kick link won't start | First check that the link plays in your normal browser. TikTok especially blocks bots. |
-| YouTube says "Sign in to confirm you're not a bot" | On the dashboard, set **Browser cookies** to the browser you are logged into (for example `chrome`, `edge`, `firefox`, `brave`). Your login is never saved or shared. |
+| YouTube says "Sign in to confirm you're not a bot" | On Windows/Brave/Chrome/Edge, browsers block direct cookie reads (App-Bound Encryption). Click **Setup Cookie Bridge** in the **YouTube / TikTok / Twitch** tab (or run `scripts/setup_cookie_bridge.bat` on Windows / `scripts/setup_cookie_bridge.sh` on macOS & Linux) to load the companion extension in `companion_extension/`, click its toolbar icon to sync your YouTube cookies to `127.0.0.1:8765`, select **Imported cookies.txt**, and press **Start**. (Firefox works directly without the extension.) |
 | It says `No module named 'metlib'` | The detection engine was not downloaded. Check your internet connection and run the launcher again. If you cloned with git, run `git submodule update --init --recursive` inside the folder. |
 
 ## Words on the screen, explained
