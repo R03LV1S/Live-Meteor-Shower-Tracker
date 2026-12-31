@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+import os
 import re
 import threading
 from collections.abc import Callable
@@ -40,12 +41,14 @@ from meteortrack.highlights import (
 )
 from meteortrack.ingest.devices import list_devices
 from meteortrack.ingest.multi_camera import MultiCameraManager
+from meteortrack.ingest.resolver import check_browser_cookies, is_valid_netscape_cookies
 from meteortrack.ingest.supervisor import StreamSupervisor
 from meteortrack.manifest import build_manifest, write_manifest
 from meteortrack.observer import load_observer, save_observer
 from meteortrack.overlay_style import load_style, save_style
 from meteortrack.profiles import delete_profile, load_profiles, save_profile
 from meteortrack.redaction import redact_url
+from meteortrack.runtime.capabilities import probe_capabilities
 from meteortrack.runtime.providers import resolve_provider
 from meteortrack.server.broadcaster import WSBroadcaster
 from meteortrack.showers import active_showers, best_shower
@@ -418,6 +421,14 @@ def create_app(
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         return app.state.health.model_dump(mode="json")
+
+    @app.get("/api/capabilities")
+    def capabilities() -> dict[str, Any]:
+        cached = getattr(app.state, "capabilities_cache", None)
+        if cached is None:
+            cached = probe_capabilities()
+            app.state.capabilities_cache = cached
+        return cached
 
     @app.get("/api/sky")
     def sky() -> dict[str, Any]:
@@ -881,9 +892,107 @@ def create_app(
             raise HTTPException(status_code=404, detail="not found")
         return FileResponse(path)
 
+    _COOKIES_FILE_MAX_BYTES = 2 * 1024 * 1024
+
+    def _stored_cookies_path() -> Path:
+        return (Path(app.state.data_dir) / "cookies.txt").resolve()
+
+    def _stored_cookies_status() -> dict[str, Any]:
+        p = _stored_cookies_path()
+        if not p.is_file():
+            return {"loaded": False, "size_bytes": 0}
+        try:
+            raw = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return {"loaded": False, "size_bytes": 0}
+        if not is_valid_netscape_cookies(raw):
+            return {"loaded": False, "size_bytes": 0}
+        return {"loaded": True, "size_bytes": p.stat().st_size}
+
+    def _apply_cookies_file_payload(payload: dict[str, Any]) -> dict[str, Any]:
+        out = dict(payload)
+        use_file = bool(out.pop("use_cookies_file", False))
+        if str(out.get("cookies_from_browser") or "").strip().lower() == "file":
+            use_file = True
+            out.pop("cookies_from_browser", None)
+        if use_file:
+            st = _stored_cookies_status()
+            if not st["loaded"]:
+                raise HTTPException(
+                    status_code=400,
+                    detail="No imported cookies.txt found. Click Import cookies.txt first.",
+                )
+            out["cookies_from_browser"] = None
+            out["cookies_file"] = str(_stored_cookies_path())
+        return out
+
+    @app.get("/api/cookies/check")
+    def cookies_check(browser: str = "") -> dict[str, Any]:
+        return check_browser_cookies(browser)
+
+    @app.get("/api/cookies/status")
+    def cookies_status() -> dict[str, Any]:
+        return _stored_cookies_status()
+
+    @app.post("/api/cookies/upload")
+    def cookies_upload(payload: dict[str, Any]) -> dict[str, Any]:
+        content = payload.get("content")
+        if not isinstance(content, str):
+            raise HTTPException(status_code=400, detail="content must be text")
+        raw = content.encode("utf-8")
+        if len(raw) > _COOKIES_FILE_MAX_BYTES:
+            raise HTTPException(status_code=413, detail="cookies.txt is too large (max 2 MB)")
+        if not is_valid_netscape_cookies(content):
+            raise HTTPException(
+                status_code=400,
+                detail="File does not look like a Netscape cookies.txt export. Export with a cookies.txt extension.",
+            )
+        target = _stored_cookies_path()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_suffix(".tmp")
+        tmp.write_bytes(raw)
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp, target)
+        return {"loaded": True, "size_bytes": len(raw)}
+
+    @app.delete("/api/cookies")
+    def cookies_clear() -> dict[str, Any]:
+        target = _stored_cookies_path()
+        if target.is_file():
+            try:
+                target.write_text("", encoding="utf-8")
+            except OSError as e:
+                raise HTTPException(status_code=500, detail="could not clear cookies.txt") from e
+        return {"loaded": False, "size_bytes": 0}
+
+    @app.post("/api/cookies/setup-bridge")
+    def cookies_setup_bridge() -> dict[str, Any]:
+        ext_dir = (Path(__file__).resolve().parents[3] / "companion_extension").resolve()
+        if not (ext_dir / "manifest.json").is_file():
+            raise HTTPException(status_code=404, detail="companion_extension folder not found")
+        if os.name == "nt":
+            try:
+                subprocess.Popen(["explorer.exe", str(ext_dir)])
+            except OSError:
+                pass
+        elif sys.platform == "darwin":
+            try:
+                subprocess.Popen(["open", str(ext_dir)])
+            except OSError:
+                pass
+        else:
+            try:
+                subprocess.Popen(["xdg-open", str(ext_dir)])
+            except OSError:
+                pass
+        return {"ok": True, "path": str(ext_dir)}
+
     @app.post("/api/stream/start")
     async def stream_start(payload: dict[str, Any]) -> dict[str, Any]:
-        config = StreamConfig.model_validate(payload)
+        config = StreamConfig.model_validate(_apply_cookies_file_payload(payload))
         # Attach the active exclusion mask (dashboard editor) unless one was given.
         mask_path = (Path(app.state.data_dir) / "mask.png").resolve()
         if mask_path.is_file() and not config.mask_path:
@@ -949,7 +1058,10 @@ def create_app(
         if not sid:
             raise HTTPException(status_code=400, detail="id is required")
         try:
-            config = StreamConfig.model_validate({k: v for k, v in payload.items() if k != "id"})
+            clean = _apply_cookies_file_payload({k: v for k, v in payload.items() if k != "id"})
+            config = StreamConfig.model_validate(clean)
+        except HTTPException:
+            raise
         except Exception as e:
             raise HTTPException(status_code=422, detail=str(e)) from e
         mask_path = (Path(app.state.data_dir) / "mask.png").resolve()

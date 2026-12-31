@@ -8,31 +8,37 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header>
-    <h1>Live Meteor Shower Tracker</h1>
-    <div class="muted" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-      <span data-i18n="header.tagline">Local dashboard (127.0.0.1). Overlay:</span> <code id="overlayUrl"></code>
-      <button class="secondary" id="copyOverlay" data-i18n="copyOverlay">Copy Overlay URL</button>
-      <input id="accessToken" type="password" data-i18n-placeholder="access.token" placeholder="Access token" style="width:150px" />
-      <button class="secondary" id="accessTokenSave" data-i18n="access.use">Use</button>
-      <label data-i18n="lang.label" style="margin-inline-start:auto;">Language</label>
-      <select id="langSelect" title="Interface language"></select>
-      <button class="secondary" id="themeToggle" title="Toggle light/dark theme">🌙</button>
+  <div class="top-dock">
+    <header>
+      <h1>🌠 Live Meteor Shower Tracker</h1>
+      <div class="muted header-controls">
+        <span data-i18n="header.tagline">Local dashboard (127.0.0.1). Overlay:</span> <code id="overlayUrl"></code>
+        <button class="secondary" id="copyOverlay" data-i18n="copyOverlay">Copy Overlay URL</button>
+        <input id="accessToken" type="password" data-i18n-placeholder="access.token" placeholder="Access token" style="width:128px" />
+        <button class="secondary" id="accessTokenSave" data-i18n="access.use">Use</button>
+        <span class="help" tabindex="0" role="note" data-i18n-tip="tip.accessToken" data-tip="Optional password for remote access. Leave blank when using the app on your own computer. Only fill it in if you started the server with a control or viewer token to protect access over a network.">?</span>
+        <label data-i18n="lang.label">Language</label>
+        <select id="langSelect" title="Interface language"></select>
+        <button class="secondary" id="themeToggle" title="Cycle theme: Dark / Light / Midnight">🌙</button>
+      </div>
+    </header>
+    <div class="dock-row">
+      <div id="statusBanner" class="banner stopped">
+        <span class="dot"></span>
+        <span id="bannerText">Stopped</span>
+        <span id="bannerErr" class="err"></span>
+      </div>
+      <div class="nav-wrap">
+        <nav class="nav-tabs" id="mainTabs" role="tablist">
+          <button type="button" role="tab" class="active" data-tab="live" data-i18n="nav.live">🌠 Live</button>
+          <button type="button" role="tab" data-tab="events" data-i18n="nav.events">📋 Events</button>
+          <button type="button" role="tab" data-tab="maskmap" data-i18n="nav.maskMap">🎯 Mask &amp; Map</button>
+          <button type="button" role="tab" data-tab="style" data-i18n="nav.overlayStyle">✨ Overlay Style</button>
+        </nav>
+      </div>
     </div>
-  </header>
-  <div id="statusBanner" class="banner stopped">
-    <span class="dot"></span>
-    <span id="bannerText">Stopped</span>
-    <span id="bannerErr" class="err"></span>
   </div>
-  <div class="nav-wrap">
-    <nav class="nav-tabs" id="mainTabs" role="tablist">
-      <button type="button" role="tab" class="active" data-tab="live" data-i18n="nav.live">🌠 Live</button>
-      <button type="button" role="tab" data-tab="maskmap" data-i18n="nav.maskMap">🎯 Mask &amp; Map</button>
-      <button type="button" role="tab" data-tab="style" data-i18n="nav.overlayStyle">✨ Overlay Style</button>
-    </nav>
-  </div>
-  <main>
+  <main class="tab-live">
     <section class="card" id="onboard" data-tab-group="live" style="grid-column: 1 / -1;" hidden>
       <h2 data-i18n="onboard.title">Getting started</h2>
       <ol style="margin:8px 0 8px 18px; line-height:1.7;">
@@ -91,6 +97,7 @@
         <label data-i18n="source.cookies">Browser cookies</label>
         <select id="cookiesBrowser" style="min-width:170px">
           <option value="">None (disabled)</option>
+          <option value="file" id="cookiesFileOption" hidden data-i18n="source.cookiesFileOption">Imported cookies.txt</option>
           <option value="chrome">Chrome</option>
           <option value="edge">Edge</option>
           <option value="firefox">Firefox</option>
@@ -101,9 +108,13 @@
           <option value="vivaldi">Vivaldi</option>
           <option value="safari">Safari</option>
         </select>
-        <span class="help" tabindex="0" role="note" data-i18n-tip="source.cookiesTip" data-tip="Only needed when YouTube or TikTok asks you to sign in or says 'not a bot'. Pick the browser where you are already logged in. The app borrows that login to play the stream. It is never saved or shared.">?</span>
-        <span class="muted" style="font-size:11px" data-i18n="source.cookiesHint">(Optional) Only if YouTube or TikTok won't play</span>
+        <button type="button" id="cookiesBridgeBtn" title="Opens the companion Brave extension folder and copies its path">Setup Cookie Bridge</button>
+        <button type="button" class="secondary" id="cookiesImportBtn" data-i18n="source.importCookies">Import cookies.txt</button>
+        <input type="file" id="cookiesFileInput" accept=".txt,text/plain" hidden />
+        <button type="button" class="danger" id="cookiesRemoveBtn" data-i18n="source.removeCookies" hidden>Remove</button>
+        <span class="help" tabindex="0" role="note" data-i18n-tip="source.cookiesTip" data-tip="Only needed when YouTube or TikTok asks you to sign in or says 'not a bot'. Modern Brave/Chrome/Edge on Windows block external apps from reading cookies directly (even when closed). Click Import cookies.txt after exporting from your browser with a 'Get cookies.txt LOCALLY' extension — works even while Brave is open. Stored locally only and never logged or shared.">?</span>
       </div>
+      <div class="muted cookies-status" id="cookiesStatus" hidden></div>
       <div class="row">
         <label data-i18n="source.clipQuality">Clip quality</label>
         <select id="clipQuality">
@@ -266,7 +277,7 @@
       </div>
     </section>
 
-    <section class="card full-span" data-tab-group="maskmap">
+    <section class="card mask-card" data-tab-group="maskmap">
       <h2><span data-i18n="mask.title">Exclusion mask</span> <span class="sub-muted" data-i18n="mask.subtitle">(paint out trees/roofs/lights that cause false counts — applies live while running)</span></h2>
       <div class="row" style="margin:4px 0;">
         <button id="maskFromSnap" class="secondary" data-i18n="mask.useSnap">Use latest snapshot</button>
@@ -294,7 +305,7 @@
       </div>
     </section>
 
-    <section class="card full-span" data-tab-group="maskmap">
+    <section class="card cam-card" data-tab-group="maskmap">
       <h2><span data-i18n="cam.title">Camera calibration</span> <span class="help" tabindex="0" role="note" data-i18n-tip="cam.tip" data-tip="Sensor size and focal length are in your camera and lens specs. Field of view = 2 × atan(sensor ÷ (2 × focal length)).">?</span></h2>
       <div class="row">
         <label data-i18n="cam.sensorW">Sensor width (mm)</label>
@@ -316,7 +327,7 @@
       <p class="muted" id="camInfo" style="font-size:13px"></p>
     </section>
 
-    <section class="card full-span" data-tab-group="maskmap">
+    <section class="card map-card" data-tab-group="maskmap">
       <h2><span data-i18n="map.title">Detection map</span> <span class="sub-muted" data-i18n="map.subtitle">(where in the frame each streak was seen — click a cell to filter events)</span></h2>
       <div class="row" style="margin:4px 0;">
         <label><input type="checkbox" id="toggleHighlight" checked /> <span data-i18n="map.highlight">Cell highlighting</span> <span class="help" tabindex="0" role="note" data-i18n-tip="tip.cellHighlight" data-tip="Colors each cell by how many meteors were seen there. Click a cell to show only its events.">?</span></label>
@@ -327,7 +338,7 @@
       <p class="muted" id="gridInfo">Grid: loading...</p>
     </section>
 
-    <section class="card full-span" data-tab-group="maskmap">
+    <section class="card tri-card" data-tab-group="maskmap">
       <h2 data-i18n="tri.title">Triangulation</h2>
       <p class="muted" style="font-size:12px" data-i18n="tri.hint">Pair two synchronized detections from cameras at different places. Enter each camera's position and pointing.</p>
       <div class="row">
@@ -366,7 +377,7 @@
       </div>
     </section>
 
-    <section class="card full-span" data-tab-group="maskmap">
+    <section class="card analytics-card" data-tab-group="maskmap">
       <h2 data-i18n="analytics.title">Season stats</h2>
       <div class="row">
         <label data-i18n="analytics.days">Days</label>
@@ -382,7 +393,7 @@
       <div id="analyticsPanel" class="muted" style="font-size:13px"></div>
     </section>
 
-    <section class="card full-span" data-tab-group="live">
+    <section class="card full-span events-card" data-tab-group="events">
       <h2><span data-i18n="events.title">Events / history</span> <span class="help" tabindex="0" role="note" data-i18n-tip="tip.events" data-tip="One row per detected meteor. Confirm = keep as a real meteor. Reject = remove it (the count goes back down). To look at one, click its snapshot or clip.">?</span></h2>
       <div class="row" style="margin:4px 0;">
         <button id="deleteSelectedBtn" class="danger">Delete selected (0)</button>
@@ -417,10 +428,10 @@
         <span id="filterCellWrap" hidden><label data-i18n="filters.cell">Cell</label> <b id="filterCell"></b> <button id="filterCellClear" class="secondary" type="button">✕</button></span>
         <button id="filterClear" class="secondary" type="button" data-i18n="filters.clear">Clear</button>
       </div>
-      <div style="overflow-x:auto;">
+      <div class="table-wrap">
       <table>
         <thead><tr><th></th><th data-i18n="events.thDetected">Detected (UTC)</th><th data-i18n="events.thVideoTime">Video time</th><th data-i18n="events.thPosition">Position</th><th data-i18n="events.thClass">Type</th><th data-i18n="events.thStatus">Status</th><th data-i18n="events.thConfidence">Confidence</th><th data-i18n="events.thSnapshot">Snapshot</th><th data-i18n="events.thActions">Actions</th></tr></thead>
-        <tbody id="eventsBody"><tr><td colspan="8" class="muted" data-i18n="events.empty">No events yet.</td></tr></tbody>
+        <tbody id="eventsBody"><tr><td colspan="9" class="muted" data-i18n="events.empty">No events yet.</td></tr></tbody>
       </table>
       </div>
     </section>

@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Meteor Tracker Cookie Bridge",
+  "version": "1.0.0",
+  "description": "One-click sync of YouTube session cookies to local Live Meteor Shower Tracker (127.0.0.1:8765).",
+  "permissions": ["cookies"],
+  "host_permissions": [
+    "https://*.youtube.com/*",
+    "https://*.google.com/*",
+    "http://127.0.0.1:8765/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Send YouTube Cookies to Tracker"
+  }
+}

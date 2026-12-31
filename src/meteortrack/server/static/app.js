@@ -86,15 +86,26 @@ async function initI18n() {
 // ---- theme ----
 (function initTheme() {
   const btn = document.getElementById('themeToggle');
+  const order = ['dark', 'light', 'midnight'];
+  const meta = {
+    dark: { icon: '🌙', label: 'Theme: Dark (click for Light)' },
+    light: { icon: '☀️', label: 'Theme: Light (click for Midnight night-vision)' },
+    midnight: { icon: '🔴', label: 'Theme: Midnight night-vision (click for Dark)' },
+  };
   let theme = 'dark';
-  try { theme = localStorage.getItem('meteortrack.theme') || 'dark'; } catch {}
+  try {
+    const saved = localStorage.getItem('meteortrack.theme');
+    if (order.includes(saved)) theme = saved;
+  } catch {}
   const apply = (th) => {
     document.documentElement.setAttribute('data-theme', th);
-    btn.textContent = th === 'dark' ? '🌙' : '☀️';
+    btn.textContent = meta[th].icon;
+    btn.title = meta[th].label;
+    btn.setAttribute('aria-label', meta[th].label);
   };
   apply(theme);
   btn.onclick = () => {
-    theme = theme === 'dark' ? 'light' : 'dark';
+    theme = order[(order.indexOf(theme) + 1) % order.length];
     try { localStorage.setItem('meteortrack.theme', theme); } catch {}
     apply(theme);
   };
@@ -127,6 +138,8 @@ function switchMainTab(tab) {
       card.hidden = !match;
     }
   });
+  const mainEl = document.querySelector('main');
+  if (mainEl) mainEl.className = 'tab-' + tab;
   try { localStorage.setItem('meteortrack.activeTab', tab); } catch {}
 }
 
@@ -155,6 +168,13 @@ function updateProfilePreview() {
 }
 
 let sourceType = 'file';
+const sourceByTab = { file: '', network: '', platform: '', device: '' };
+const sourceInputEl = document.getElementById('source');
+if (sourceInputEl) {
+  sourceInputEl.addEventListener('input', () => {
+    sourceByTab[sourceType] = sourceInputEl.value;
+  });
+}
 async function refreshProfiles() {
   try {
     const d = await api('/api/profiles');
@@ -185,6 +205,7 @@ function currentProfile() {
 function applyProfile(p) {
   if (!p) return;
   sourceType = p.source_type || sourceType;
+  sourceByTab[sourceType] = p.source || '';
   document.getElementById('source').value = p.source || '';
   document.getElementById('provider').value = p.provider || 'default';
   const confVal = p.confidence_threshold ?? 0.5;
@@ -202,9 +223,122 @@ function syncTabs() {
   document.querySelectorAll('.tabs [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === sourceType));
   const cookiesRow = document.getElementById('cookiesRow');
   if (cookiesRow) cookiesRow.hidden = (sourceType !== 'platform');
+  const cookiesStatus = document.getElementById('cookiesStatus');
+  if (cookiesStatus && sourceType !== 'platform') cookiesStatus.hidden = true;
+  if (sourceType === 'platform') checkSelectedBrowserCookies();
 }
-document.querySelectorAll('.tabs [data-tab]').forEach(btn => btn.addEventListener('click', () => { sourceType = btn.dataset.tab; syncTabs(); }));
+document.querySelectorAll('.tabs [data-tab]').forEach(btn => btn.addEventListener('click', () => {
+  const el = document.getElementById('source');
+  if (el) sourceByTab[sourceType] = el.value;
+  sourceType = btn.dataset.tab;
+  if (el) el.value = sourceByTab[sourceType] || '';
+  syncTabs();
+}));
 syncTabs();
+
+let _cookiesFileLoaded = false;
+function setCookiesStatus(text, kind) {
+  const el = document.getElementById('cookiesStatus');
+  if (!el) return;
+  if (!text || sourceType !== 'platform') { el.hidden = true; el.textContent = ''; el.className = 'muted cookies-status'; return; }
+  el.textContent = text;
+  el.className = 'muted cookies-status' + (kind ? ' ' + kind : '');
+  el.hidden = false;
+}
+async function refreshCookiesStatus(autoSelect) {
+  const opt = document.getElementById('cookiesFileOption');
+  const rm = document.getElementById('cookiesRemoveBtn');
+  const sel = document.getElementById('cookiesBrowser');
+  try {
+    const d = await api('/api/cookies/status');
+    _cookiesFileLoaded = !!(d && d.loaded);
+    if (opt) opt.hidden = !_cookiesFileLoaded;
+    if (rm) rm.hidden = !_cookiesFileLoaded;
+    if (autoSelect && _cookiesFileLoaded && sel) sel.value = 'file';
+    if (!_cookiesFileLoaded && sel && sel.value === 'file') sel.value = '';
+    if (_cookiesFileLoaded && sel && sel.value === 'file') {
+      const kb = Math.max(1, Math.round((d.size_bytes || 0) / 1024));
+      setCookiesStatus(t('source.cookiesLoaded', { kb: kb }), 'ok');
+    }
+  } catch {}
+}
+async function checkSelectedBrowserCookies() {
+  const sel = document.getElementById('cookiesBrowser');
+  if (!sel || sourceType !== 'platform') return;
+  const val = sel.value.trim();
+  if (!val) { setCookiesStatus('', ''); return; }
+  if (val === 'file') {
+    await refreshCookiesStatus(false);
+    return;
+  }
+  try {
+    const d = await api('/api/cookies/check?browser=' + encodeURIComponent(val));
+    if (!d || !d.status || d.status === 'none' || d.status === 'unknown') { setCookiesStatus('', ''); return; }
+    if (d.status === 'ok') setCookiesStatus(d.message, 'ok');
+    else if (d.status === 'locked' || d.status === 'app_bound') setCookiesStatus(d.message, 'warn');
+    else setCookiesStatus(d.message || '', 'err');
+  } catch { setCookiesStatus('', ''); }
+}
+(function initCookiesUi() {
+  const sel = document.getElementById('cookiesBrowser');
+  const impBtn = document.getElementById('cookiesImportBtn');
+  const bridgeBtn = document.getElementById('cookiesBridgeBtn');
+  const fileIn = document.getElementById('cookiesFileInput');
+  const rmBtn = document.getElementById('cookiesRemoveBtn');
+  if (sel) sel.addEventListener('change', () => checkSelectedBrowserCookies());
+  if (bridgeBtn) {
+    bridgeBtn.onclick = async () => {
+      const showSteps = async (extPath) => {
+        if (extPath) {
+          try { await navigator.clipboard.writeText(extPath); } catch {}
+          setCookiesStatus(
+            'Path copied: ' + extPath + ' — Open brave://extensions, enable Developer mode, click Load unpacked, paste the path, then click the extension icon to sync YouTube cookies.',
+            'ok'
+          );
+        } else {
+          setCookiesStatus(
+            'Open brave://extensions, enable Developer mode, click Load unpacked, and select the companion_extension folder next to the app (or run scripts/setup_cookie_bridge.bat).',
+            'warn'
+          );
+        }
+      };
+      try {
+        const d = await api('/api/cookies/setup-bridge', { method: 'POST' });
+        await showSteps(d && d.path ? d.path : '');
+      } catch {
+        await showSteps('');
+      }
+    };
+  }
+  if (impBtn && fileIn) {
+    impBtn.onclick = () => fileIn.click();
+    fileIn.onchange = async () => {
+      const f = fileIn.files && fileIn.files[0];
+      fileIn.value = '';
+      if (!f) return;
+      if (f.size > 2 * 1024 * 1024) { showToast('cookies.txt is too large (max 2 MB)', 'err'); return; }
+      const content = await f.text();
+      const r = await api('/api/cookies/upload', { method: 'POST', body: JSON.stringify({ content }) });
+      if (r && r.detail) {
+        showToast(String(r.detail), 'err');
+        setCookiesStatus(String(r.detail), 'err');
+      } else {
+        await refreshCookiesStatus(true);
+        showToast(t('source.cookiesImported'), 'ok');
+      }
+    };
+  }
+  if (rmBtn) {
+    rmBtn.onclick = async () => {
+      const r = await api('/api/cookies', { method: 'DELETE' });
+      if (r && r.detail) { showToast(String(r.detail), 'err'); return; }
+      await refreshCookiesStatus(false);
+      setCookiesStatus('', '');
+      showToast(t('source.cookiesRemoved'), 'ok');
+    };
+  }
+  refreshCookiesStatus(false);
+})();
 
 (function initConfidenceSync() {
   const slider = document.getElementById('confidenceSlider');
@@ -383,7 +517,7 @@ function renderGrid() {
         syncFilterControls();
         renderGrid();
         renderEvents(lastEvents, true);
-        if (gridFilter) switchMainTab('live');
+        if (gridFilter) switchMainTab('events');
       };
       div.tabIndex = 0;
       div.setAttribute('role', 'button');
@@ -1204,8 +1338,9 @@ document.addEventListener('drop', (ev) => {
   }
   const text = (dt.getData('text/uri-list') || dt.getData('text/plain') || '').trim();
   if (text) {
-    document.getElementById('source').value = text;
     sourceType = dndGuessTab(text);
+    sourceByTab[sourceType] = text;
+    document.getElementById('source').value = text;
     syncTabs();
     showToast(t('toast.dndSource'), 'ok');
   }
@@ -1214,7 +1349,8 @@ document.addEventListener('drop', (ev) => {
 document.getElementById('startBtn').onclick = async () => {
   const cb = document.getElementById('cookiesBrowser').value.trim();
   const payload = { source_type: sourceType, source: document.getElementById('source').value, provider: document.getElementById('provider').value, confidence_threshold: parseFloat(document.getElementById('confidence').value || '0.5'), live_mode: true, camera_motion_guard: document.getElementById('motionGuard').checked, clip_quality: document.getElementById('clipQuality').value, save_fits: document.getElementById('saveFits').checked, stabilize: document.getElementById('stabilize').checked };
-  if (cb) payload.cookies_from_browser = cb;
+  if (cb === 'file') payload.use_cookies_file = true;
+  else if (cb) payload.cookies_from_browser = cb;
   const r = await api('/api/stream/start', {method:'POST', body: JSON.stringify(payload)});
   if (r && r.detail) {
     showToast(String(r.detail), 'err');
@@ -1609,8 +1745,9 @@ function connectWs() {
   try {
     const d = await api('/api/initial-source');
     if (d && d.source && !document.getElementById('source').value) {
-      document.getElementById('source').value = d.source;
       sourceType = d.source_type || 'file';
+      sourceByTab[sourceType] = d.source;
+      document.getElementById('source').value = d.source;
       syncTabs();
     }
   } catch {}
